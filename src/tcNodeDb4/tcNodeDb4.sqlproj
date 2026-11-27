@@ -294,7 +294,6 @@
     <Build Include="Subject\Views\vwDatasheet.sql" />
     <Build Include="Invoice\Views\vwEntry.sql" />
     <Build Include="Subject\Views\vwStatusReport.sql" />
-    <Build Include="Cash\Views\vwTaxBizTotals.sql" />
     <Build Include="Cash\Views\vwSummary.sql" />
     <Build Include="Invoice\Views\vwHistoryPurchases.sql" />
     <Build Include="App\Views\vwHomeAccount.sql" />
