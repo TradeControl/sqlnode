@@ -3,10 +3,14 @@ CREATE PROCEDURE App.proc_DatasetSyntheticMIS_ProjectTran
 	@IsCompany bit,
 	@IsVatRegistered bit,
 	@MisOrdersPerMonth int,
-	@MonthsForward int
+	@MonthsForward int,
+	@FirstYearPriceRatio decimal(18,7) = 1.0000000
 )
 AS
 	SET NOCOUNT, XACT_ABORT ON;
+
+	IF @FirstYearPriceRatio IS NULL OR @FirstYearPriceRatio <= 0
+		THROW 51321, 'DatasetSyntheticMIS_ProjectTran: @FirstYearPriceRatio must be greater than zero.', 1;
 
 	IF OBJECT_ID('tempdb..#DatasetCodes') IS NULL
 		THROW 51212, 'DatasetSyntheticMIS_ProjectTran: #DatasetCodes was not found. Run via App.proc_DatasetSyntheticMIS.', 1;
@@ -32,13 +36,20 @@ AS
 			SELECT MIN(CAST(StartOn AS date))
 			FROM App.tbYearPeriod
 			WHERE YearNumber = (SELECT MIN(YearNumber) FROM App.tbYear)
+		),
+		@FirstYearEndOn date =
+		(
+			SELECT DATEADD(month, 1, MAX(CAST(StartOn AS date)))
+			FROM App.tbYearPeriod
+			WHERE YearNumber = (SELECT MIN(YearNumber) FROM App.tbYear)
 		);
 
 	DECLARE
 		@StartOn date = DATEADD(month, 1, @FirstYearStartOn),
 		@EndOn date = DATEADD(month, @MonthsForward, @CurrentPeriodStartOn);
 
-	IF @CurrentPeriodStartOn IS NULL OR @LastClosedStartOn IS NULL OR @FirstYearStartOn IS NULL
+	IF @CurrentPeriodStartOn IS NULL OR @LastClosedStartOn IS NULL
+		OR @FirstYearStartOn IS NULL OR @FirstYearEndOn IS NULL
 		THROW 51050, 'SyntheticDataset: unable to resolve period anchors from App.tbYearPeriod.', 1;
 
 	---------------------------------------------------------------------
@@ -165,6 +176,15 @@ AS
 			ON subject.SubjectCode = @SubjectCodeForOrder
 		WHERE project.ProjectCode = @ToProject;
 
+		IF @FirstYearPriceRatio <> 1.0000000
+			AND @MonthStartOn >= @FirstYearStartOn
+			AND @MonthStartOn < @FirstYearEndOn
+		BEGIN
+			UPDATE Project.tbProject
+			SET UnitCharge = ROUND(UnitCharge * @FirstYearPriceRatio, 2)
+			WHERE ProjectCode = @ToProject;
+		END;
+
 		EXEC Project.proc_Schedule @ToProject;
 
 		INSERT INTO #MisRoots (MonthStartOn, ProjectCode) VALUES (@MonthStartOn, @ToProject);
@@ -192,6 +212,15 @@ AS
 		JOIN Subject.tbSubject subject
 			ON subject.SubjectCode = @SubjectCodeForOrder
 		WHERE project.ProjectCode = @ToProject;
+
+		IF @FirstYearPriceRatio <> 1.0000000
+			AND @MonthStartOn >= @FirstYearStartOn
+			AND @MonthStartOn < @FirstYearEndOn
+		BEGIN
+			UPDATE Project.tbProject
+			SET UnitCharge = ROUND(UnitCharge * @FirstYearPriceRatio, 2)
+			WHERE ProjectCode = @ToProject;
+		END;
 
 		EXEC Project.proc_Schedule @ToProject;
 

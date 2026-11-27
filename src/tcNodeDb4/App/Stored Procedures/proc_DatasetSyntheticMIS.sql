@@ -8,6 +8,9 @@ CREATE PROCEDURE App.proc_DatasetSyntheticMIS
 
     -- ratios
     @PriceRatio decimal(18,7) = 1.0000000,
+    -- Optional multiplier applied only to sales projects in the first generated
+    -- financial year. 1.0 preserves the established synthetic dataset exactly.
+    @FirstYearPriceRatio decimal(18,7) = 1.0000000,
     @QuantityRatio decimal(18,7) = 1.0000000,
 	@FloatRatio decimal(18,7) = 0.25,
 
@@ -36,6 +39,9 @@ AS
 	SET NOCOUNT, XACT_ABORT ON;
 
 	BEGIN TRY
+		IF @FirstYearPriceRatio IS NULL OR @FirstYearPriceRatio <= 0
+			THROW 51320, 'DatasetSyntheticMIS: @FirstYearPriceRatio must be greater than zero.', 1;
+
 		BEGIN TRAN;
 
 		DECLARE @TemplateCode nvarchar(10) =
@@ -106,7 +112,8 @@ AS
 				@IsCompany = @IsCompany,
 				@IsVatRegistered = @IsVatRegistered,
 				@MisOrdersPerMonth = @MisOrdersPerMonth,
-				@MonthsForward = @MonthsForward;
+				@MonthsForward = @MonthsForward,
+				@FirstYearPriceRatio = @FirstYearPriceRatio;
 
 		    IF @EnableInvoices <> 0
 		    BEGIN
