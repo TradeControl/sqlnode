@@ -32,8 +32,9 @@ CREATE PROCEDURE App.proc_DatasetSyntheticMIS
 	@CompletedYearCount smallint = 2,
 	@FinancialMonth smallint = NULL,
 
-	-- Test-only temporal anchor for disposable synthetic nodes. NULL preserves ordinary behaviour.
-	@AsOfDate date = NULL
+	-- Test-only temporal anchors for disposable synthetic nodes. NULL preserves ordinary behaviour.
+	@AsOfDate date = NULL,
+	@CompanyIncorporationDate date = NULL
 )
 AS
 	SET NOCOUNT, XACT_ABORT ON;
@@ -54,6 +55,16 @@ AS
 					THEN N'STSTD26'
 				ELSE N'STMIN26'
 			END;
+
+		-- A synthetic company cannot transact before it exists. Begin its
+		-- deterministic economic activity on the first day of the following
+		-- month so backward-scheduled purchase components also remain after
+		-- incorporation. NULL preserves the established generator timeline
+		-- for every existing caller.
+		DECLARE @EconomicStartOn date = CASE
+			WHEN @IsCompany = 0 OR @CompanyIncorporationDate IS NULL THEN NULL
+			ELSE DATEADD(day, 1, EOMONTH(@CompanyIncorporationDate))
+		END;
 
 		-- If caller didn't specify VAT setting, inherit from template default.
 		IF @IsVatRegistered IS NULL
@@ -90,7 +101,9 @@ AS
 			@FinancialMonth = @FinancialMonth,
 			@AsOfDate = @AsOfDate;
 
-        EXEC App.proc_DatasetSyntheticMIS_StatutoryProfile @AsOfDate = @AsOfDate;
+        EXEC App.proc_DatasetSyntheticMIS_StatutoryProfile
+			@AsOfDate = @AsOfDate,
+			@CompanyIncorporationDate = @CompanyIncorporationDate;
 
 		---------------------------------------------------------------------
 		-- 2) Project side
@@ -113,7 +126,8 @@ AS
 				@IsVatRegistered = @IsVatRegistered,
 				@MisOrdersPerMonth = @MisOrdersPerMonth,
 				@MonthsForward = @MonthsForward,
-				@FirstYearPriceRatio = @FirstYearPriceRatio;
+				@FirstYearPriceRatio = @FirstYearPriceRatio,
+				@EconomicStartOn = @EconomicStartOn;
 
 		    IF @EnableInvoices <> 0
 		    BEGIN
@@ -126,7 +140,8 @@ AS
 		    BEGIN
 			    EXEC App.proc_DatasetSyntheticMIS_ProjectPay
 				    @IsCompany = @IsCompany,
-				    @IsVatRegistered = @IsVatRegistered;
+				    @IsVatRegistered = @IsVatRegistered,
+				    @EconomicStartOn = @EconomicStartOn;
 		    END
 		END
 
@@ -137,13 +152,15 @@ AS
 		BEGIN
 			EXEC App.proc_DatasetSyntheticMIS_PayInit
 				@IsCompany = @IsCompany,
-				@IsVatRegistered = @IsVatRegistered;
+				@IsVatRegistered = @IsVatRegistered,
+				@EconomicStartOn = @EconomicStartOn;
 
 		    IF @EnableMiscPayments <> 0
 		    BEGIN
 			    EXEC App.proc_DatasetSyntheticMIS_PayMisc
 				    @IsCompany = @IsCompany,
-				    @IsVatRegistered = @IsVatRegistered;
+				    @IsVatRegistered = @IsVatRegistered,
+				    @EconomicStartOn = @EconomicStartOn;
 		    END
 
 		    -- company-only behavior (typical): wages/NI should not run for sole trader
@@ -151,14 +168,16 @@ AS
 		    BEGIN
 			    EXEC App.proc_DatasetSyntheticMIS_PayWages
 				    @IsCompany = @IsCompany,
-				    @IsVatRegistered = @IsVatRegistered;
+				    @IsVatRegistered = @IsVatRegistered,
+				    @EconomicStartOn = @EconomicStartOn;
 		    END
 
 		    IF @EnableExpenses <> 0
 		    BEGIN
 			    EXEC App.proc_DatasetSyntheticMIS_Expenses
 				    @IsCompany = @IsCompany,
-				    @IsVatRegistered = @IsVatRegistered;
+				    @IsVatRegistered = @IsVatRegistered,
+				    @EconomicStartOn = @EconomicStartOn;
 		    END
 		END
 
@@ -184,10 +203,12 @@ AS
         BEGIN
 	        EXEC App.proc_DatasetSyntheticMIS_Assets
 		        @IsCompany = @IsCompany,
-		        @IsVatRegistered = @IsVatRegistered;
+		        @IsVatRegistered = @IsVatRegistered,
+		        @EconomicStartOn = @EconomicStartOn;
 
             EXEC App.proc_DatasetSyntheticMIS_CompanyLoanPayback
-                @IsCompany = @IsCompany;
+		        @IsCompany = @IsCompany,
+		        @EconomicStartOn = @EconomicStartOn;
         END
 
 		---------------------------------------------------------------------
@@ -196,7 +217,8 @@ AS
         IF @IsCompany <> 0 AND @EnableDividends <> 0
         BEGIN
             EXEC App.proc_DatasetSyntheticMIS_DividendsReceived
-                @IsCompany = @IsCompany;
+		        @IsCompany = @IsCompany,
+		        @EconomicStartOn = @EconomicStartOn;
         END
 
 		---------------------------------------------------------------------
@@ -215,7 +237,8 @@ AS
 		IF @EnableTransfers <> 0
 		BEGIN
 			EXEC App.proc_DatasetSyntheticMIS_Transfers
-				@FloatRatio = @FloatRatio;
+				@FloatRatio = @FloatRatio,
+				@EconomicStartOn = @EconomicStartOn;
 		END
 
 		---------------------------------------------------------------------

@@ -1,112 +1,168 @@
 CREATE PROCEDURE App.proc_PeriodClose
 AS
- 	SET NOCOUNT, XACT_ABORT ON;
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
 
-	BEGIN TRY
-		IF EXISTS(SELECT * FROM App.fnActivePeriod())
-			BEGIN
-			DECLARE @StartOn datetime, @YearNumber smallint
+    DECLARE @CurrentStatusCode smallint = 1;
+    DECLARE @ClosedStatusCode smallint = 2;
+    DECLARE @StartOn datetime;
+    DECLARE @YearNumber smallint;
 
-			SELECT @StartOn = StartOn, @YearNumber = YearNumber
-			FROM App.fnActivePeriod() fnSystemActivePeriod
-		 	
-			EXEC Cash.proc_GeneratePeriods
+    BEGIN TRY
+        SELECT
+            @StartOn = active_period.StartOn,
+            @YearNumber = active_period.YearNumber
+        FROM App.fnActivePeriod() AS active_period;
 
-			BEGIN TRAN
+        IF @StartOn IS NULL
+            THROW 51001, 'Period End cannot run because no active accounting period exists.', 1;
 
-			UPDATE       Cash.tbPeriod
-			SET                InvoiceValue = 0, InvoiceTax = 0
-			FROM            Cash.tbPeriod 
-			WHERE        (Cash.tbPeriod.StartOn = @StartOn);
+        -- Bring the period table up to date before replacing the active period values.
+        EXEC Cash.proc_GeneratePeriods;
 
-			WITH invoice_entries AS
-			(
-				SELECT invoices.CashCode, invoices.StartOn, categories.CashPolarityCode, SUM(invoices.InvoiceValue) InvoiceValue, SUM(invoices.TaxValue) TaxValue
-				FROM  Invoice.vwRegisterDetail invoices
-					JOIN Cash.vwCodeActive cash_codes ON invoices.CashCode = cash_codes.CashCode 
-					JOIN Cash.vwCategoryActive categories ON cash_codes.CategoryCode = categories .CategoryCode
-				WHERE StartOn = @StartOn
-				GROUP BY invoices.CashCode, invoices.StartOn, categories.CashPolarityCode
-			), invoice_summary AS
-			(
-				SELECT CashCode, StartOn,
-					CASE CashPolarityCode 
-						WHEN 0 THEN
-							InvoiceValue * -1
-						ELSE 
-							InvoiceValue
-					END AS InvoiceValue,
-					CASE CashPolarityCode 
-						WHEN 0 THEN
-							TaxValue * -1
-						ELSE 
-							TaxValue
-					END AS TaxValue						
-				FROM invoice_entries
-			)
-			UPDATE Cash.tbPeriod
-			SET InvoiceValue = invoice_summary.InvoiceValue, 
-				InvoiceTax = invoice_summary.TaxValue
-			FROM    Cash.tbPeriod 
-				JOIN invoice_summary 
-					ON Cash.tbPeriod.CashCode = invoice_summary.CashCode AND Cash.tbPeriod.StartOn = invoice_summary.StartOn;
+        BEGIN TRANSACTION;
 
-			WITH asset_entries AS
-			(
-				SELECT payment.CashCode, 
-					(SELECT TOP 1 StartOn FROM App.tbYearPeriod WHERE (StartOn <= payment.PaidOn) ORDER BY StartOn DESC) AS StartOn,
-					(PaidInValue - PaidOutValue) AssetValue
-				FROM Cash.tbPayment payment
-					JOIN Subject.tbAccount account ON payment.AccountCode = account.AccountCode
-				WHERE account.AccountTypeCode = 2
-					AND payment.PaymentStatusCode = 1
-					AND PaidOn >= @StartOn
-			), asset_summary AS
-			(
-				SELECT CashCode, StartOn, SUM(AssetValue) AssetValue
-				FROM asset_entries
-				WHERE StartOn = @StartOn
-				GROUP BY CashCode, StartOn				
-			)
-			UPDATE Cash.tbPeriod
-			SET InvoiceValue = AssetValue
-			FROM  Cash.tbPeriod 
-				JOIN asset_summary 
-					ON Cash.tbPeriod.CashCode = asset_summary.CashCode AND Cash.tbPeriod.StartOn = asset_summary.StartOn;		
-	
-			UPDATE App.tbYearPeriod
-			SET CashStatusCode = 2
-			WHERE StartOn = @StartOn			
-		
-			IF NOT EXISTS (SELECT     CashStatusCode
-						FROM         App.tbYearPeriod
-						WHERE     (YearNumber = @YearNumber) AND (CashStatusCode < 2)) 
-				BEGIN
-				UPDATE App.tbYear
-				SET CashStatusCode = 2
-				WHERE YearNumber = @YearNumber	
-				END
-			IF EXISTS(SELECT * FROM App.fnActivePeriod())
-				BEGIN
-				UPDATE App.tbYearPeriod
-				SET CashStatusCode = 1
-				FROM App.fnActivePeriod() fnSystemActivePeriod INNER JOIN
-									App.tbYearPeriod ON fnSystemActivePeriod.YearNumber = App.tbYearPeriod.YearNumber AND fnSystemActivePeriod.MonthNumber = App.tbYearPeriod.MonthNumber
-			
-				END		
-			IF EXISTS(SELECT * FROM App.fnActivePeriod())
-				BEGIN
-				UPDATE App.tbYear
-				SET CashStatusCode = 1
-				FROM App.fnActivePeriod() fnSystemActivePeriod INNER JOIN
-									App.tbYear ON fnSystemActivePeriod.YearNumber = App.tbYear.YearNumber  
-				END
+        UPDATE Cash.tbPeriod
+        SET
+            InvoiceValue = 0,
+            InvoiceTax = 0
+        WHERE StartOn = @StartOn;
 
-			COMMIT TRAN
+        WITH invoice_entries AS
+        (
+            SELECT
+                invoice.CashCode,
+                invoice.StartOn,
+                category.CashPolarityCode,
+                SUM(invoice.InvoiceValue) AS InvoiceValue,
+                SUM(invoice.TaxValue) AS TaxValue
+            FROM Invoice.vwRegisterDetail AS invoice
+                JOIN Cash.vwCodeActive AS cash_code
+                    ON invoice.CashCode = cash_code.CashCode
+                JOIN Cash.vwCategoryActive AS category
+                    ON cash_code.CategoryCode = category.CategoryCode
+            WHERE invoice.StartOn = @StartOn
+            GROUP BY
+                invoice.CashCode,
+                invoice.StartOn,
+                category.CashPolarityCode
+        ),
+        invoice_summary AS
+        (
+            SELECT
+                CashCode,
+                StartOn,
+                CASE CashPolarityCode
+                    WHEN 0 THEN InvoiceValue * -1
+                    ELSE InvoiceValue
+                END AS InvoiceValue,
+                CASE CashPolarityCode
+                    WHEN 0 THEN TaxValue * -1
+                    ELSE TaxValue
+                END AS TaxValue
+            FROM invoice_entries
+        )
+        UPDATE period
+        SET
+            period.InvoiceValue = summary.InvoiceValue,
+            period.InvoiceTax = summary.TaxValue
+        FROM Cash.tbPeriod AS period
+            JOIN invoice_summary AS summary
+                ON period.CashCode = summary.CashCode
+                AND period.StartOn = summary.StartOn;
 
-			END
-					
-  	END TRY
-	BEGIN CATCH
-		EXEC App.proc_ErrorLog;
-	END CATCH
+        WITH asset_entries AS
+        (
+            SELECT
+                payment.CashCode,
+                accounting_period.StartOn,
+                CASE cash_category.CashPolarityCode
+                    WHEN 0 THEN (payment.PaidInValue - payment.PaidOutValue) * -1
+                    ELSE payment.PaidInValue - payment.PaidOutValue
+                END AS AssetValue
+            FROM Cash.tbPayment AS payment
+                JOIN Subject.tbAccount AS account
+                    ON payment.AccountCode = account.AccountCode
+                JOIN Cash.vwCodeActive AS cash_code
+                    ON payment.CashCode = cash_code.CashCode
+                JOIN Cash.vwCategoryActive AS cash_category
+                    ON cash_code.CategoryCode = cash_category.CategoryCode
+                CROSS APPLY
+                (
+                    SELECT TOP (1) year_period.StartOn
+                    FROM App.tbYearPeriod AS year_period
+                    WHERE year_period.StartOn <= payment.PaidOn
+                    ORDER BY year_period.StartOn DESC
+                ) AS accounting_period
+            WHERE account.AccountTypeCode = 2
+                AND payment.PaymentStatusCode = 1
+                AND payment.PaidOn >= @StartOn
+        ),
+        asset_summary AS
+        (
+            SELECT
+                CashCode,
+                StartOn,
+                SUM(AssetValue) AS AssetValue
+            FROM asset_entries
+            WHERE StartOn = @StartOn
+            GROUP BY
+                CashCode,
+                StartOn
+        )
+        UPDATE period
+        SET period.InvoiceValue = summary.AssetValue
+        FROM Cash.tbPeriod AS period
+            JOIN asset_summary AS summary
+                ON period.CashCode = summary.CashCode
+                AND period.StartOn = summary.StartOn;
+
+        UPDATE App.tbYearPeriod
+        SET CashStatusCode = @ClosedStatusCode
+        WHERE StartOn = @StartOn;
+
+        IF NOT EXISTS
+        (
+            SELECT 1
+            FROM App.tbYearPeriod
+            WHERE YearNumber = @YearNumber
+                AND CashStatusCode < @ClosedStatusCode
+        )
+        BEGIN
+            UPDATE App.tbYear
+            SET CashStatusCode = @ClosedStatusCode
+            WHERE YearNumber = @YearNumber;
+        END;
+
+        WITH next_period AS
+        (
+            SELECT
+                active_period.YearNumber,
+                active_period.MonthNumber
+            FROM App.fnActivePeriod() AS active_period
+        )
+        UPDATE year_period
+        SET year_period.CashStatusCode = @CurrentStatusCode
+        FROM App.tbYearPeriod AS year_period
+            JOIN next_period
+                ON year_period.YearNumber = next_period.YearNumber
+                AND year_period.MonthNumber = next_period.MonthNumber;
+
+        WITH next_period AS
+        (
+            SELECT active_period.YearNumber
+            FROM App.fnActivePeriod() AS active_period
+        )
+        UPDATE year_record
+        SET year_record.CashStatusCode = @CurrentStatusCode
+        FROM App.tbYear AS year_record
+            JOIN next_period
+                ON year_record.YearNumber = next_period.YearNumber;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        EXEC App.proc_ErrorLog;
+    END CATCH;
+END;

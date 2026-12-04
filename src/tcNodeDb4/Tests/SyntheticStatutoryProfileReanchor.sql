@@ -70,12 +70,30 @@ BEGIN TRY
               N'CT-ASSOCIATED-COMPANIES', N'CT-UK-RESIDENT',
               N'CT-CLOSE-INVESTMENT-HOLDING', N'CT-RING-FENCE-PROFITS',
               N'ACCOUNTING-STANDARD', N'ACCOUNTS-TYPE',
-              N'BALANCE-SHEET-FORMAT', N'ACCOUNTING-POLICIES'
+              N'BALANCE-SHEET-FORMAT', N'ACCOUNTING-POLICIES',
+              N'COMPANY-INCORPORATION-DATE'
           )
         GROUP BY setting.ReportingProfileCode, setting.SettingCode
         HAVING COUNT(*) <> 1 OR MIN(setting.EffectiveFrom) <> @EarliestPeriod
     )
         THROW 51525, 'Generated statutory setting history is duplicated or has the wrong temporal anchor.', 1;
+
+    IF NOT EXISTS
+    (
+        SELECT 1
+        FROM Cash.tbReportingProfileSetting setting
+        JOIN Cash.tbReportingProfile profile
+          ON profile.SubjectCode = setting.SubjectCode
+         AND profile.ReportingProfileCode = setting.ReportingProfileCode
+        WHERE profile.SubjectCode = @SubjectCode
+          AND profile.ReportingTypeCode = 3
+          AND setting.SettingCode = N'COMPANY-INCORPORATION-DATE'
+          AND setting.EffectiveFrom = @EarliestPeriod
+          AND setting.DateValue = @EarliestPeriod
+          AND setting.ValueSourceCode = N'SYNTHETIC'
+          AND setting.IsReviewed = 1
+    )
+        THROW 51528, 'The generated company incorporation date was not initialised from the synthetic history.', 1;
 
     IF EXISTS
     (

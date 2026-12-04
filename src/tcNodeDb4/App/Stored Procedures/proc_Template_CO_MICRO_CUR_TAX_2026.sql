@@ -217,14 +217,13 @@ BEGIN TRY
     INSERT INTO Cash.tbTaxTagMap
         (TaxSourceCode, TagCode, MapTypeCode, CategoryCode, CashCode, IsEnabled)
     VALUES
-        ('UK-CO-ACCTS-2026', 'BalanceSheet.FixedAssets', 0, 'CA-ASSET', '', 1),
         ('UK-CO-ACCTS-2026', 'BalanceSheet.FixedAssets', 0, 'CA-DEPREC', '', 1),
         ('UK-CO-ACCTS-2026', 'BalanceSheet.CreditorsDueAfterOneYear', 0, 'CA-LIAB', '', 1);
 
     INSERT INTO Cash.tbTaxTagMap
         (TaxSourceCode, TagCode, MapTypeCode, CategoryCode, CashCode, IsEnabled)
     VALUES
-        ('UK-CO-CT-2026', 'AddBacks.AccountingDepreciation', 0, 'CA-DEPREC', '', 1),
+        ('UK-CO-CT-2026', 'AddBacks.AccountingDepreciation', 1, '', 'CC-DEPRJ', 1),
         ('UK-CO-CT-2026', 'RelevantDistributions', 0, 'CT-DIST', '', 1);
 
     INSERT INTO Cash.tbTaxTagMap

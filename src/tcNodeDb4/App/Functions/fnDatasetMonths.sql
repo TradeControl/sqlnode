@@ -1,6 +1,7 @@
 CREATE FUNCTION App.fnDatasetMonths
 (
-	@LastClosedStartOn date
+	@LastClosedStartOn date,
+	@EconomicStartOn date
 )
 RETURNS TABLE
 AS
@@ -18,19 +19,30 @@ RETURN
 					FROM App.tbYearPeriod
 					WHERE YearNumber = (SELECT MIN(YearNumber) FROM App.tbYear)
 				)
-			) AS date) AS StartOn,
+			) AS date) AS CalendarStartOn,
 			CAST(EOMONTH(@LastClosedStartOn) AS date) AS EndOn
+	),
+	bounded_anchors AS
+	(
+		SELECT
+			CASE
+				WHEN @EconomicStartOn IS NOT NULL AND @EconomicStartOn > CalendarStartOn
+					THEN @EconomicStartOn
+				ELSE CalendarStartOn
+			END AS StartOn,
+			EndOn
+		FROM anchors
 	),
 	m AS
 	(
 		SELECT a.StartOn AS MonthStartOn
-		FROM anchors a
+		FROM bounded_anchors a
 
 		UNION ALL
 
 		SELECT DATEADD(month, 1, MonthStartOn)
 		FROM m
-		CROSS JOIN anchors a
+		CROSS JOIN bounded_anchors a
 		WHERE DATEADD(month, 1, MonthStartOn) <= a.EndOn
 	)
 	SELECT

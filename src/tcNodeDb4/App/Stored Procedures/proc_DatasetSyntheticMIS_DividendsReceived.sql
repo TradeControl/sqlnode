@@ -1,6 +1,7 @@
 CREATE PROCEDURE App.proc_DatasetSyntheticMIS_DividendsReceived
 (
-    @IsCompany bit
+    @IsCompany bit,
+    @EconomicStartOn date = NULL
 )
 AS
 SET NOCOUNT, XACT_ABORT ON;
@@ -94,6 +95,8 @@ DECLARE dividendYears CURSOR LOCAL FAST_FORWARD FOR
     JOIN App.tbYearPeriod period ON period.YearNumber = year.YearNumber
     WHERE year.CashStatusCode = 2
     GROUP BY year.YearNumber, year.Description
+    HAVING @EconomicStartOn IS NULL
+        OR CONVERT(date, EOMONTH(MAX(period.StartOn))) >= @EconomicStartOn
     ORDER BY year.YearNumber;
 
 OPEN dividendYears;

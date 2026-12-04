@@ -1,7 +1,8 @@
 CREATE PROCEDURE App.proc_DatasetSyntheticMIS_Assets
 (
 	@IsCompany bit,
-	@IsVatRegistered bit
+	@IsVatRegistered bit,
+	@EconomicStartOn date = NULL
 )
 AS
 	SET NOCOUNT, XACT_ABORT ON;
@@ -29,7 +30,11 @@ AS
 	IF @Year1FirstStartOn IS NULL
 		THROW 51262, 'DatasetSyntheticMIS_Assets: unable to resolve year 1 start period.', 1;
 
-	DECLARE @FirstTradingOn date = @Year1FirstStartOn;
+	DECLARE @FirstTradingOn date = CASE
+		WHEN @EconomicStartOn IS NOT NULL AND @EconomicStartOn > @Year1FirstStartOn
+			THEN @EconomicStartOn
+		ELSE @Year1FirstStartOn
+	END;
 
 	DECLARE @Year1LatePurchaseOn date =
 	(
@@ -46,6 +51,9 @@ AS
 		FROM App.tbYearPeriod yp
 		WHERE yp.YearNumber = @Year1;
 	END
+
+	IF @Year1LatePurchaseOn < @FirstTradingOn
+		SET @Year1LatePurchaseOn = @FirstTradingOn;
 
 	UPDATE Subject.tbAccount
 	SET AccountClosed = 0
@@ -418,7 +426,9 @@ AS
 
 	DECLARE
 		@EquipAccountCode nvarchar(10),
-		@EquipCashCode nvarchar(50);
+		@EquipCashCode nvarchar(50),
+		@DepreciationAccountCode nvarchar(10),
+		@DepreciationCashCode nvarchar(50);
 
 	-- STD replaces the MIN EQUIPM/CC-DEPRC account with asset-specific
 	-- depreciation accounts. A white van belongs to Motor Vehicles; retain the
@@ -434,6 +444,23 @@ AS
 
 	IF @EquipAccountCode IS NULL OR @EquipCashCode IS NULL
 		THROW 51266, 'DatasetSyntheticMIS_Assets: no open motor-vehicle/equipment depreciation account exists for the selected template.', 1;
+
+	-- The MIN profile keeps gross equipment and accumulated depreciation in
+	-- separate capital accounts.  Capitalisation belongs to EQUIPMENT;
+	-- depreciation belongs to EQUIPMENT ADJUSTMENTS.  The STD profile retains
+	-- its asset-specific account model and therefore falls back to the selected
+	-- motor-vehicle/equipment account.
+	SELECT TOP (1)
+		@DepreciationAccountCode = AccountCode,
+		@DepreciationCashCode = CashCode
+	FROM Subject.tbAccount
+	WHERE AccountTypeCode = 2
+	  AND AccountClosed = 0
+	  AND CashCode = N'CC-DEPRJ'
+	ORDER BY AccountCode;
+
+	SET @DepreciationAccountCode = COALESCE(@DepreciationAccountCode, @EquipAccountCode);
+	SET @DepreciationCashCode = COALESCE(@DepreciationCashCode, @EquipCashCode);
 
 	IF NOT EXISTS
 	(
@@ -529,7 +556,7 @@ AS
 			SELECT 1
 			FROM Cash.tbPayment p
 			WHERE p.SubjectCode = @BusinessRootCode
-			  AND p.AccountCode = @EquipAccountCode
+			  AND p.AccountCode = @DepreciationAccountCode
 			  AND p.PaymentReference = N'Depreciation - White Van'
 			  AND CAST(p.PaidOn AS date) = @WriteOffDate
 		)
@@ -557,8 +584,8 @@ AS
 				@UserId,
 				@PaymentStatusCode,
 				@BusinessRootCode,
-				@EquipAccountCode,
-				@EquipCashCode,
+				@DepreciationAccountCode,
+				@DepreciationCashCode,
 				N'N/A',
 				@WriteOffDate,
 				0.00000,

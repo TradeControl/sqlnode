@@ -116,6 +116,24 @@ IF (SELECT COUNT(*) FROM Cash.tbPayment WHERE PaymentReference = N'Depreciation 
 IF EXISTS
 (
     SELECT 1
+    FROM Subject.tbAccount equipment
+    WHERE equipment.CashCode = N'CC-DEPRC'
+      AND equipment.AccountClosed = 0
+)
+AND EXISTS
+(
+    SELECT 1
+    FROM Cash.tbPayment depreciation
+    JOIN Subject.tbAccount account
+      ON account.AccountCode = depreciation.AccountCode
+    WHERE depreciation.PaymentReference = N'Depreciation - White Van'
+      AND account.CashCode <> N'CC-DEPRJ'
+)
+    THROW 52002, 'Synthetic MIN depreciation was not posted to the equipment-adjustment account.', 1;
+
+IF EXISTS
+(
+    SELECT 1
     FROM @CompletedYears completed
     CROSS APPLY Cash.fnTaxBizBalanceSheetUK(N'UK-CO-ACCTS-2026', completed.PeriodEnd) projection
     WHERE projection.ValidationStatus <> N'Ready'

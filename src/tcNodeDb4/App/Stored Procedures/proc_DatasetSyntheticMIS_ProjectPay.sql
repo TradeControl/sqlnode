@@ -1,7 +1,8 @@
 CREATE PROCEDURE App.proc_DatasetSyntheticMIS_ProjectPay
 (
 	@IsCompany bit,
-	@IsVatRegistered bit
+	@IsVatRegistered bit,
+	@EconomicStartOn date = NULL
 )
 AS
 	SET NOCOUNT, XACT_ABORT ON;
@@ -36,7 +37,7 @@ AS
 
 	DECLARE curPayMonths CURSOR LOCAL FAST_FORWARD FOR
 		SELECT MonthStartOn, MonthEndOn
-		FROM App.fnDatasetMonths(@LastClosedStartOn)
+		FROM App.fnDatasetMonths(@LastClosedStartOn, @EconomicStartOn)
 		ORDER BY MonthStartOn
 		OPTION (MAXRECURSION 0);
 

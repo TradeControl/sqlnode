@@ -42,6 +42,10 @@ AS
 		AND NULLIF(LTRIM(RTRIM(@CurrentAccount)), '') IS NULL
 		THROW 51004, 'BasicSetup: current account name is required for a fiat-currency node.', 1;
 
+	IF EXISTS (SELECT 1 FROM App.tbOptions WHERE UnitOfCharge <> 'BTC')
+		AND NULLIF(LTRIM(RTRIM(@BankAddress)), '') IS NULL
+		THROW 51009, 'BasicSetup: bank address is required for a fiat-currency node.', 1;
+
 		IF EXISTS (SELECT * FROM App.tbOptions WHERE UnitOfCharge <> 'BTC') AND (@CoinTypeCode <> 2)
 			SET @CoinTypeCode = 2;
 

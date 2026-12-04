@@ -1,7 +1,8 @@
 CREATE PROCEDURE App.proc_DatasetSyntheticMIS_PayInit
 (
 	@IsCompany bit,
-	@IsVatRegistered bit
+	@IsVatRegistered bit,
+	@EconomicStartOn date = NULL
 )
 AS
 	SET NOCOUNT, XACT_ABORT ON;
@@ -28,7 +29,11 @@ AS
 			THROW 51224, 'DatasetSyntheticMIS_PayInit: unable to resolve @FirstYearStartOn from App.tbYearPeriod.', 1;
 
 		DECLARE
-			@StartOn date = DATEADD(month, 1, @FirstYearStartOn),
+			@StartOn date = CASE
+				WHEN @EconomicStartOn IS NOT NULL AND @EconomicStartOn > DATEADD(month, 1, @FirstYearStartOn)
+					THEN @EconomicStartOn
+				ELSE DATEADD(month, 1, @FirstYearStartOn)
+			END,
 			@EndOn date = EOMONTH(@LastClosedStartOn);
 
 		IF @StartOn IS NULL OR @EndOn IS NULL OR @StartOn > @EndOn

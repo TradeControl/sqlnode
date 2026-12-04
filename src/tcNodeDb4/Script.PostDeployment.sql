@@ -42,6 +42,35 @@ IF NOT EXISTS (SELECT 1 FROM App.tbDatabaseIdentity WHERE IdentityCode = 1)
     INSERT App.tbDatabaseIdentity (IdentityCode)
     VALUES (1);
 
+IF EXISTS (SELECT 1 FROM App.tbJurisdiction WHERE JurisdictionCode = N'UK')
+   AND EXISTS (SELECT 1 FROM App.tbAuthority WHERE AuthorityCode = N'COMPANIES-HOUSE')
+   AND EXISTS (SELECT 1 FROM App.tbReportingType WHERE ReportingTypeCode = 3)
+   AND EXISTS (SELECT 1 FROM App.tbValueType WHERE ValueTypeCode = N'DATE')
+   AND NOT EXISTS
+(
+    SELECT 1
+    FROM App.tbSettingDefinition
+    WHERE SettingCode = N'COMPANY-INCORPORATION-DATE'
+)
+    INSERT App.tbSettingDefinition
+    (
+        SettingCode,
+        SettingName,
+        JurisdictionCode,
+        AuthorityCode,
+        ReportingTypeCode,
+        ValueTypeCode
+    )
+    VALUES
+    (
+        N'COMPANY-INCORPORATION-DATE',
+        N'Company incorporation date',
+        N'UK',
+        N'COMPANIES-HOUSE',
+        3,
+        N'DATE'
+    );
+
 IF OBJECT_ID(N'App.tbYearPeriodTaxUk', N'U') IS NOT NULL
    AND Cash.fnGetBizTaxType() = 0
    AND EXISTS (SELECT 1 FROM App.tbOptions WHERE JurisdictionCode = N'UK')

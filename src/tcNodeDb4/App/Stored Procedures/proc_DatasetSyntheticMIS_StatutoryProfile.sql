@@ -1,6 +1,7 @@
 CREATE PROCEDURE App.proc_DatasetSyntheticMIS_StatutoryProfile
 (
-    @AsOfDate DATE = NULL
+    @AsOfDate DATE = NULL,
+    @CompanyIncorporationDate DATE = NULL
 )
 AS
 SET NOCOUNT, XACT_ABORT ON;
@@ -32,6 +33,8 @@ SET @AsOfDate = COALESCE
     @AsOfDate,
     CONVERT(DATE, CURRENT_TIMESTAMP)
 );
+
+SET @CompanyIncorporationDate = COALESCE(@CompanyIncorporationDate, @AsOfDate);
 
 SET @SyntheticUtr = CASE @BusinessTaxType WHEN 0 THEN N'1000000001' ELSE N'2000000001' END;
 
@@ -250,7 +253,8 @@ BEGIN
           AND setting.SettingCode IN
           (
               N'ACCOUNTING-STANDARD', N'ACCOUNTS-TYPE',
-              N'BALANCE-SHEET-FORMAT', N'ACCOUNTING-POLICIES'
+              N'BALANCE-SHEET-FORMAT', N'ACCOUNTING-POLICIES',
+              N'COMPANY-INCORPORATION-DATE'
           )
         GROUP BY setting.SettingCode
         HAVING COUNT(*) <> 1
@@ -267,7 +271,8 @@ BEGIN
       AND setting.SettingCode IN
       (
           N'ACCOUNTING-STANDARD', N'ACCOUNTS-TYPE',
-          N'BALANCE-SHEET-FORMAT', N'ACCOUNTING-POLICIES'
+          N'BALANCE-SHEET-FORMAT', N'ACCOUNTING-POLICIES',
+          N'COMPANY-INCORPORATION-DATE'
       )
       AND setting.ValueSourceCode IN (N'IMPORTED', N'SYNTHETIC')
       AND setting.EffectiveFrom <> @AsOfDate;
@@ -280,6 +285,9 @@ BEGIN
         @TextValue = N'FORMAT-1', @StatusCode = @StatusCode, @ValueSourceCode = N'SYNTHETIC', @IsReviewed = 1;
     EXEC Cash.proc_ReportingProfileSettingSave @SubjectCode, @ProfileCode, N'ACCOUNTING-POLICIES', @AsOfDate,
         @TextValue = N'These synthetic accounts use the historical-cost basis and FRS 105.',
+        @StatusCode = @StatusCode, @ValueSourceCode = N'SYNTHETIC', @IsReviewed = 1;
+    EXEC Cash.proc_ReportingProfileSettingSave @SubjectCode, @ProfileCode, N'COMPANY-INCORPORATION-DATE', @AsOfDate,
+        @DateValue = @CompanyIncorporationDate,
         @StatusCode = @StatusCode, @ValueSourceCode = N'SYNTHETIC', @IsReviewed = 1;
 END;
 

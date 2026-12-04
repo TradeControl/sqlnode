@@ -1,6 +1,7 @@
 CREATE PROCEDURE App.proc_DatasetSyntheticMIS_CompanyLoanPayback
 (
-	@IsCompany bit
+	@IsCompany bit,
+	@EconomicStartOn date = NULL
 )
 AS
 	SET NOCOUNT, XACT_ABORT ON;
@@ -31,6 +32,9 @@ AS
 
 	IF @Year1FirstStartOn IS NULL
 		THROW 51298, 'DatasetSyntheticMIS_CompanyLoanPayback: unable to resolve year 1 start period.', 1;
+
+	IF @EconomicStartOn IS NOT NULL AND @EconomicStartOn > @Year1FirstStartOn
+		SET @Year1FirstStartOn = @EconomicStartOn;
 
 	DECLARE @SettlementAccountCode nvarchar(10) =
 		(SELECT CodeValue FROM #DatasetCodes WHERE CodeType = N'LINK' AND CodeName = N'SettlementAccountCode');

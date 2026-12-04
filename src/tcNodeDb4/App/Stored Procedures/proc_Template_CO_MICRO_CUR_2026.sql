@@ -83,7 +83,7 @@ AS
         UPDATE Cash.tbCategoryCodeMap
         SET CategoryCode = 'CA-DEPREC'
         WHERE VersionId = @CategoryVersionId
-          AND CashCode = 'CC-DEPRC';
+          AND CashCode IN ('CC-DEPRC', 'CC-DEPRJ');
 
         INSERT INTO Cash.tbCode (CashCode, CashDescription, TaxCode, IsEnabled)
         VALUES ('CC-DIVRC', 'Dividends received', 'N/A', 1);

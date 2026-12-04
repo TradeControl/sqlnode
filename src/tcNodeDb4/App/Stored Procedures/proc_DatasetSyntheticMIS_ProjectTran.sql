@@ -4,7 +4,8 @@ CREATE PROCEDURE App.proc_DatasetSyntheticMIS_ProjectTran
 	@IsVatRegistered bit,
 	@MisOrdersPerMonth int,
 	@MonthsForward int,
-	@FirstYearPriceRatio decimal(18,7) = 1.0000000
+	@FirstYearPriceRatio decimal(18,7) = 1.0000000,
+	@EconomicStartOn date = NULL
 )
 AS
 	SET NOCOUNT, XACT_ABORT ON;
@@ -45,7 +46,11 @@ AS
 		);
 
 	DECLARE
-		@StartOn date = DATEADD(month, 1, @FirstYearStartOn),
+		@StartOn date = CASE
+			WHEN @EconomicStartOn IS NOT NULL AND @EconomicStartOn > DATEADD(month, 1, @FirstYearStartOn)
+				THEN @EconomicStartOn
+			ELSE DATEADD(month, 1, @FirstYearStartOn)
+		END,
 		@EndOn date = DATEADD(month, @MonthsForward, @CurrentPeriodStartOn);
 
 	IF @CurrentPeriodStartOn IS NULL OR @LastClosedStartOn IS NULL

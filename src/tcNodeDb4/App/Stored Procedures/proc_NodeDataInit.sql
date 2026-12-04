@@ -364,6 +364,7 @@ BEGIN TRY
             (N'ACCOUNTING-STANDARD', N'Accounting standard', N'UK', N'COMPANIES-HOUSE', 3, N'TEXT', N'["FRS-105"]'),
             (N'ACCOUNTS-TYPE', N'Accounts type', N'UK', N'COMPANIES-HOUSE', 3, N'TEXT', N'["MICRO-ENTITY"]'),
             (N'BALANCE-SHEET-FORMAT', N'Balance sheet format', N'UK', N'COMPANIES-HOUSE', 3, N'TEXT', N'["FORMAT-1","FORMAT-2"]'),
+            (N'COMPANY-INCORPORATION-DATE', N'Company incorporation date', N'UK', N'COMPANIES-HOUSE', 3, N'DATE', NULL),
             (N'ACCOUNTING-POLICIES', N'Accounting policies narrative', N'UK', N'COMPANIES-HOUSE', 3, N'TEXT', NULL)
     ) seed (SettingCode, SettingName, JurisdictionCode, AuthorityCode, ReportingTypeCode, ValueTypeCode, AllowedValues)
     WHERE NOT EXISTS

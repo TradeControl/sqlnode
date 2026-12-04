@@ -1,7 +1,8 @@
 CREATE PROCEDURE App.proc_DatasetSyntheticMIS_Expenses
 (
 	@IsCompany bit,
-	@IsVatRegistered bit
+	@IsVatRegistered bit,
+	@EconomicStartOn date = NULL
 )
 AS
 	SET NOCOUNT, XACT_ABORT ON;
@@ -125,7 +126,7 @@ AS
 	-- One claim per closed month
 	DECLARE curClaims CURSOR LOCAL FAST_FORWARD FOR
 		SELECT MonthEndOn, MonthIndex
-		FROM App.fnDatasetMonths(@LastClosedStartOn)
+		FROM App.fnDatasetMonths(@LastClosedStartOn, @EconomicStartOn)
 		ORDER BY MonthStartOn
 		OPTION (MAXRECURSION 0);
 

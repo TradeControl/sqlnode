@@ -1,6 +1,7 @@
 CREATE PROCEDURE App.proc_DatasetSyntheticMIS_Transfers
 (
-	@FloatRatio decimal(18,7) = 0.25
+	@FloatRatio decimal(18,7) = 0.25,
+	@EconomicStartOn date = NULL
 )
 AS
 	SET NOCOUNT, XACT_ABORT ON;
@@ -20,6 +21,9 @@ AS
 
 	IF @CurrentAccountCode IS NULL OR @StartOn IS NULL OR @CurrentPeriodStartOn IS NULL
 		THROW 51341, 'DatasetSyntheticMIS_Transfers: unable to resolve period/account anchors.', 1;
+
+	IF @EconomicStartOn IS NOT NULL AND @EconomicStartOn > @StartOn
+		SET @StartOn = @EconomicStartOn;
 
 	-- Sweep at month end for each month that has fully completed (end < current period start)
 	IF OBJECT_ID('tempdb..#SweepMonths') IS NOT NULL
