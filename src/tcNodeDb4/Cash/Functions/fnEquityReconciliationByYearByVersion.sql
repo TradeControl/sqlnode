@@ -20,6 +20,11 @@ RETURN
           AND account.AccountClosed = 0
           AND account.OpeningBalance <> 0
     ),
+    dataset_bounds AS
+    (
+        SELECT FirstYearNumber = MIN(YearNumber)
+        FROM App.tbYear
+    ),
     year_bounds AS
     (
         SELECT period.YearNumber, YearEndOn = MAX(period.StartOn)
@@ -116,7 +121,7 @@ RETURN
         SELECT InvoiceNumber, CashCode, InvoiceValue, TaxValue
         FROM Invoice.tbItem
     ),
-    non_deductible_profit_by_period AS
+    accounting_profit_adjustments AS
     (
         -- DB3 kept non-deductible expenditure outside the corporation-tax
         -- category tree. It still reduces accounting profit and equity.
@@ -141,6 +146,38 @@ RETURN
          AND invoice.InvoicedOn < DATEADD(month, 1, period.StartOn)
         WHERE category_map.CategoryCode = N'NRIC'
         GROUP BY period.StartOn
+
+        UNION ALL
+
+        -- A posted payment against a neutral capital account is a non-cash
+        -- accounting entry (for example accumulated depreciation). The asset
+        -- statement records its balance-sheet side, while the ordinary tax
+        -- profit provider deliberately excludes the P&L side.
+        SELECT period.StartOn,
+               ProfitAdjustment = SUM(payment.PaidInValue - payment.PaidOutValue)
+        FROM Cash.tbPayment AS payment
+        JOIN Subject.tbAccount AS account
+          ON account.AccountCode = payment.AccountCode
+         AND account.AccountTypeCode = 2
+         AND account.BalanceConstraintCode = 0
+        JOIN Cash.tbCategoryCodeMap AS category_map
+          ON category_map.VersionId = @CategoryVersionId
+         AND category_map.CashCode = payment.CashCode
+        JOIN Cash.tbCategory AS category
+          ON category.VersionId = category_map.VersionId
+         AND category.CategoryCode = category_map.CategoryCode
+         AND category.CashTypeCode < 2
+        JOIN App.tbYearPeriod AS period
+          ON payment.PaidOn >= period.StartOn
+         AND payment.PaidOn < DATEADD(month, 1, period.StartOn)
+        WHERE payment.PaymentStatusCode = 1
+        GROUP BY period.StartOn
+    ),
+    accounting_profit_adjustment_by_period AS
+    (
+        SELECT StartOn, ProfitAdjustment = SUM(ProfitAdjustment)
+        FROM accounting_profit_adjustments
+        GROUP BY StartOn
     ),
     profit_by_year AS
     (
@@ -152,12 +189,12 @@ RETURN
         SELECT period.YearNumber,
                Profit = SUM(COALESCE(profit.NetProfit, 0)
                    - period.VatAdjustment
-                   + COALESCE(non_deductible.ProfitAdjustment, 0))
+                    + COALESCE(accounting_adjustment.ProfitAdjustment, 0))
         FROM App.tbYearPeriod AS period
         LEFT JOIN Cash.fnTaxBizTotalsByPeriodByVersion(@CategoryVersionId) AS profit
           ON profit.StartOn = period.StartOn
-        LEFT JOIN non_deductible_profit_by_period AS non_deductible
-          ON non_deductible.StartOn = period.StartOn
+        LEFT JOIN accounting_profit_adjustment_by_period AS accounting_adjustment
+          ON accounting_adjustment.StartOn = period.StartOn
         GROUP BY period.YearNumber
     ),
     business_tax_by_year AS
@@ -241,7 +278,11 @@ RETURN
                            - COALESCE(tax.BusinessTaxExpense, 0))
                        - COALESCE(movement.CapitalMovement, 0)
                        - COALESCE(dividend.DividendMovement, 0)
-                       - COALESCE((SELECT OpeningAccountPosition FROM opening_account_position), 0),
+                       - CASE
+                           WHEN year.YearNumber = (SELECT FirstYearNumber FROM dataset_bounds)
+                               THEN COALESCE((SELECT OpeningAccountPosition FROM opening_account_position), 0)
+                           ELSE 0
+                         END,
                        2
                    )
                    ELSE ROUND(balance.OpeningCapital, 2)
@@ -254,11 +295,13 @@ RETURN
                TaxCarry = ROUND(COALESCE(tax.TaxCarry, 0), 2),
                OpeningSubjectPosition = CASE
                    WHEN balance.OpeningCapital IS NULL
+                    AND year.YearNumber = (SELECT FirstYearNumber FROM dataset_bounds)
                        THEN COALESCE((SELECT OpeningSubjectPosition FROM opening_subject_position), 0)
                    ELSE 0
                END,
                OpeningAccountPosition = CASE
                    WHEN balance.OpeningCapital IS NULL
+                    AND year.YearNumber = (SELECT FirstYearNumber FROM dataset_bounds)
                        THEN COALESCE((SELECT OpeningAccountPosition FROM opening_account_position), 0)
                    ELSE 0
                END,
@@ -277,7 +320,11 @@ RETURN
                                - COALESCE(tax.BusinessTaxExpense, 0))
                            - COALESCE(movement.CapitalMovement, 0)
                            - COALESCE(dividend.DividendMovement, 0)
-                           - COALESCE((SELECT OpeningAccountPosition FROM opening_account_position), 0)
+                           - CASE
+                               WHEN year.YearNumber = (SELECT FirstYearNumber FROM dataset_bounds)
+                                   THEN COALESCE((SELECT OpeningAccountPosition FROM opening_account_position), 0)
+                               ELSE 0
+                             END
                        ELSE balance.OpeningCapital
                      END, 2),
                CapitalMovement = COALESCE(movement.CapitalMovement, 0)

@@ -358,37 +358,6 @@ AS
         FROM Cash.tbPayment
             INNER JOIN inserted AS i ON tbPayment.PaymentCode = i.PaymentCode;
 
-        IF UPDATE(PaidInValue) OR UPDATE(PaidOutValue)
-        BEGIN
-            IF EXISTS
-            (
-                SELECT *
-                FROM inserted i
-                    JOIN Subject.tbAccount account ON i.AccountCode = account.AccountCode AND account.AccountTypeCode = 0
-                WHERE i.PaymentStatusCode = 1
-            )
-            BEGIN
-                DECLARE @SubjectCode NVARCHAR(10);
-
-                DECLARE Subject CURSOR LOCAL FOR
-                    SELECT i.SubjectCode
-                    FROM inserted i
-                        JOIN Subject.tbAccount account ON i.AccountCode = account.AccountCode AND account.AccountTypeCode = 0
-                    WHERE i.PaymentStatusCode = 1;
-
-                OPEN Subject;
-                FETCH NEXT FROM Subject INTO @SubjectCode;
-                WHILE (@@FETCH_STATUS = 0)
-                BEGIN
-                    EXEC Subject.proc_Rebuild @SubjectCode;
-                    FETCH NEXT FROM Subject INTO @SubjectCode;
-                END
-
-                CLOSE Subject;
-                DEALLOCATE Subject;
-            END
-        END
-
         IF UPDATE(PaymentStatusCode) OR UPDATE(PaidInValue) OR UPDATE(PaidOutValue)
         BEGIN
             WITH assets AS

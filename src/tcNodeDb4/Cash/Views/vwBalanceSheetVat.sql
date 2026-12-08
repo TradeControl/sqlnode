@@ -39,11 +39,55 @@ AS
 			SUM(VatDue + VatPaid) OVER (ORDER BY RowNumber ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS Balance
 		FROM vat_ordered
 	)
+	, balance_start AS
+	(
+		SELECT MIN(period.StartOn) AS StartOn
+		FROM App.tbYear AS year_definition
+			JOIN App.tbYearPeriod AS period
+				ON year_definition.YearNumber = period.YearNumber
+		WHERE year_definition.CashStatusCode BETWEEN 1 AND 2
+	)
+	, vat_scope AS
+	(
+		SELECT
+			vat_balance.*,
+			balance_start.StartOn AS BalanceStartOn,
+			MAX
+			(
+				CASE
+					WHEN vat_balance.StartOn < balance_start.StartOn
+						THEN vat_balance.RowNumber
+				END
+			) OVER () AS PriorRowNumber
+		FROM vat_balance
+			CROSS JOIN balance_start
+	)
+	, vat_projected AS
+	(
+		SELECT
+			RowNumber,
+			CASE
+				WHEN StartOn < BalanceStartOn THEN BalanceStartOn
+				ELSE StartOn
+			END AS StartOn,
+			CAST(VatDue AS float) AS VatDue,
+			CAST(VatPaid AS float) AS VatPaid,
+			CAST(Balance AS decimal(18,5)) AS Balance
+		FROM vat_scope
+		WHERE StartOn >= BalanceStartOn
+		   OR RowNumber = PriorRowNumber
+	)
 	, vat_statement AS
 	(
-		SELECT RowNumber, StartOn, CAST(VatDue AS float) AS VatDue, CAST(VatPaid AS float) AS VatPaid, CAST(Balance AS decimal(18,5)) AS Balance
-		FROM vat_balance
-		WHERE StartOn >= (SELECT MIN(StartOn) FROM App.tbYearPeriod p JOIN App.tbYear y ON p.YearNumber = y.YearNumber WHERE y.CashStatusCode < 3)
+		SELECT RowNumber, StartOn, VatDue, VatPaid, Balance
+		FROM
+		(
+			SELECT
+				vat_projected.*,
+				MAX(RowNumber) OVER (PARTITION BY StartOn) AS LastRowNumber
+			FROM vat_projected
+		) AS vat_period
+		WHERE RowNumber = LastRowNumber
 	)
 	SELECT
 		tax_type.AssetCode,

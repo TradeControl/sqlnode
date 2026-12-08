@@ -23,7 +23,7 @@ AS
         seed.IsProvisional,
         SQLDataVersion = CONVERT(real, 4),
         SQLRelease = CONVERT(int, 1),
-        SQLBuild = CONVERT(int, 23),
+        SQLBuild = CONVERT(int, 24),
         SourceReference = CONVERT(nvarchar(256),
             N'HMRC Corporation Tax rates and allowances; effective financial year shown')
     FROM

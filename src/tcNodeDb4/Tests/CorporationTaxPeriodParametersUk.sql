@@ -76,7 +76,7 @@ IF EXISTS
 (
     SELECT 1
     FROM App.vwYearPeriodTaxUkSeed
-    WHERE SQLDataVersion <> 4 OR SQLRelease <> 1 OR SQLBuild <> 23
+    WHERE SQLDataVersion <> 4 OR SQLRelease <> 1 OR SQLBuild <> 24
        OR CorporationTaxSmallProfitsRate < 0
        OR CorporationTaxSmallProfitsRate > CorporationTaxMainRate
        OR CorporationTaxMainRate > 1
@@ -96,7 +96,7 @@ IF EXISTS
        OR IsProvisional NOT IN (0, 1)
        OR NULLIF(SourceReference, N'') IS NULL
 )
-    THROW 51400, 'The UK seed ledger is invalid or is not pinned to SQL build 4.1.23.', 1;
+    THROW 51400, 'The UK seed ledger is invalid or is not pinned to SQL build 4.1.24.', 1;
 
 DECLARE
     @YearNumber smallint,

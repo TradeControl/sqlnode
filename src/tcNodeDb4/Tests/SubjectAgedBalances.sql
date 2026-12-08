@@ -2,7 +2,16 @@ SET NOCOUNT, XACT_ABORT ON;
 
 BEGIN TRAN SubjectAgedBalancesTest;
 BEGIN TRY
-    DECLARE @AgedOn date = '2026-01-31';
+    DECLARE @AgedOn date =
+    (
+        SELECT EOMONTH(MAX(StartOn))
+        FROM App.tbYearPeriod
+        WHERE StartOn < (SELECT MAX(StartOn) FROM App.tbYearPeriod)
+    );
+    DECLARE @FollowingOn date = EOMONTH(DATEADD(MONTH, 1, @AgedOn));
+    DECLARE @InvoiceOn date = DATEADD(DAY, -120, @AgedOn);
+    DECLARE @SubjectInsertedOn date = DATEADD(YEAR, -1, @AgedOn);
+    DECLARE @PaymentOn date = DATEADD(DAY, -10, @AgedOn);
     DECLARE @SubjectTypeCode smallint =
     (
         SELECT TOP (1) SubjectTypeCode
@@ -15,11 +24,18 @@ BEGIN TRY
     (
         SELECT TOP (1) AccountCode
         FROM Subject.tbAccount
-        WHERE AccountTypeCode < 2
+        WHERE AccountTypeCode = 0
+          AND AccountClosed = 0
         ORDER BY AccountCode
     );
+    DECLARE @CashCode nvarchar(50) =
+    (
+        SELECT TOP (1) CashCode
+        FROM Cash.vwCodeActive
+        ORDER BY CashCode
+    );
 
-    IF @SubjectTypeCode IS NULL OR @UserId IS NULL OR @AccountCode IS NULL
+    IF @AgedOn IS NULL OR @SubjectTypeCode IS NULL OR @UserId IS NULL OR @AccountCode IS NULL OR @CashCode IS NULL
         THROW 51050, 'The aged-balance fixture prerequisites are unavailable.', 1;
 
     INSERT Subject.tbSubject
@@ -31,15 +47,15 @@ BEGIN TRY
         InsertedOn
     )
     VALUES
-        (N'AgeTestBands', N'Aged invoice band fixture', @SubjectTypeCode, 0, '2025-01-01'),
-        (N'AgeTestCredit', N'Aged invoice credit fixture', @SubjectTypeCode, 0, '2025-01-01'),
-        (N'AgeTestPurchase', N'Aged invoice purchase fixture', @SubjectTypeCode, 0, '2025-01-01'),
-        (N'AgeTestPayment', N'Aged invoice payment fixture', @SubjectTypeCode, 0, '2025-01-01'),
-        (N'AgeTestOpening', N'Aged invoice opening fixture', @SubjectTypeCode, -5, '2025-01-01'),
-        (N'AgeTestHistorical', N'Dated balance polarity fixture', @SubjectTypeCode, 0, '2025-01-01'),
-        (N'AgeTestZero', N'Aged invoice zero fixture', @SubjectTypeCode, 0, '2025-01-01'),
-        (N'AgeTestParentA', N'Aged invoice parent A', @SubjectTypeCode, 0, '2025-01-01'),
-        (N'AgeTestParentB', N'Aged invoice parent B', @SubjectTypeCode, 0, '2025-01-01');
+        (N'AgeTestBands', N'Aged invoice band fixture', @SubjectTypeCode, 0, @SubjectInsertedOn),
+        (N'AgeTestCredit', N'Aged invoice credit fixture', @SubjectTypeCode, 0, @SubjectInsertedOn),
+        (N'AgeTestPurchase', N'Aged invoice purchase fixture', @SubjectTypeCode, 0, @SubjectInsertedOn),
+        (N'AgeTestPayment', N'Aged invoice payment fixture', @SubjectTypeCode, 0, @SubjectInsertedOn),
+        (N'AgeTestOpening', N'Aged invoice opening fixture', @SubjectTypeCode, -5, @SubjectInsertedOn),
+        (N'AgeTestHistorical', N'Dated balance polarity fixture', @SubjectTypeCode, 0, @SubjectInsertedOn),
+        (N'AgeTestZero', N'Aged invoice zero fixture', @SubjectTypeCode, 0, @SubjectInsertedOn),
+        (N'AgeTestParentA', N'Aged invoice parent A', @SubjectTypeCode, 0, @SubjectInsertedOn),
+        (N'AgeTestParentB', N'Aged invoice parent B', @SubjectTypeCode, 0, @SubjectInsertedOn);
 
     INSERT Invoice.tbInvoice
     (
@@ -57,20 +73,35 @@ BEGIN TRY
         PaidTaxValue
     )
     VALUES
-        (N'AGE-BAND-0', @UserId, N'AgeTestBands', 0, 1, '2026-01-01', @AgedOn, @AgedOn, 10, 0, 0, 0),
-        (N'AGE-BAND-1', @UserId, N'AgeTestBands', 0, 1, '2025-12-01', DATEADD(DAY, -1, @AgedOn), DATEADD(DAY, -1, @AgedOn), 10, 0, 0, 0),
-        (N'AGE-BAND-31', @UserId, N'AgeTestBands', 0, 1, '2025-11-01', DATEADD(DAY, -31, @AgedOn), DATEADD(DAY, -31, @AgedOn), 10, 0, 0, 0),
-        (N'AGE-BAND-61', @UserId, N'AgeTestBands', 0, 1, '2025-10-01', DATEADD(DAY, -61, @AgedOn), DATEADD(DAY, -61, @AgedOn), 10, 0, 0, 0),
-        (N'AGE-BAND-91', @UserId, N'AgeTestBands', 0, 1, '2025-09-01', DATEADD(DAY, -91, @AgedOn), DATEADD(DAY, -91, @AgedOn), 10, 0, 0, 0),
-        (N'AGE-CREDIT-SALE', @UserId, N'AgeTestCredit', 0, 1, '2026-01-01', @AgedOn, @AgedOn, 100, 0, 0, 0),
-        (N'AGE-CREDIT-NOTE', @UserId, N'AgeTestCredit', 1, 1, '2026-01-02', @AgedOn, @AgedOn, 25, 0, 0, 0),
-        (N'AGE-PURCHASE', @UserId, N'AgeTestPurchase', 2, 1, '2026-01-01', @AgedOn, @AgedOn, 70, 0, 0, 0),
-        (N'AGE-PAY-SALE', @UserId, N'AgeTestPayment', 0, 2, '2026-01-01', '2026-01-15', '2026-01-15', 20, 0, 5, 0),
-        (N'AGE-OPEN-SALE', @UserId, N'AgeTestOpening', 0, 1, '2026-01-01', '2026-01-15', '2026-01-15', 20, 0, 0, 0),
-        (N'AGE-HIST-SALE', @UserId, N'AgeTestHistorical', 0, 1, '2026-01-01', '2026-01-31', '2026-01-31', 100, 0, 0, 0),
-        (N'AGE-HIST-CREDIT', @UserId, N'AgeTestHistorical', 1, 1, '2026-02-01', '2026-02-01', '2026-02-01', 150, 0, 0, 0),
-        (N'AGE-ZERO-SALE', @UserId, N'AgeTestZero', 0, 1, '2026-01-01', '2026-01-15', '2026-01-15', 25, 0, 0, 0),
-        (N'AGE-ZERO-CREDIT', @UserId, N'AgeTestZero', 1, 1, '2026-01-02', '2026-01-15', '2026-01-15', 25, 0, 0, 0);
+        (N'AGE-BAND-0', @UserId, N'AgeTestBands', 0, 1, @InvoiceOn, @AgedOn, @AgedOn, 10, 0, 0, 0),
+        (N'AGE-BAND-1', @UserId, N'AgeTestBands', 0, 1, @InvoiceOn, DATEADD(DAY, -1, @AgedOn), DATEADD(DAY, -1, @AgedOn), 10, 0, 0, 0),
+        (N'AGE-BAND-31', @UserId, N'AgeTestBands', 0, 1, @InvoiceOn, DATEADD(DAY, -31, @AgedOn), DATEADD(DAY, -31, @AgedOn), 10, 0, 0, 0),
+        (N'AGE-BAND-61', @UserId, N'AgeTestBands', 0, 1, @InvoiceOn, DATEADD(DAY, -61, @AgedOn), DATEADD(DAY, -61, @AgedOn), 10, 0, 0, 0),
+        (N'AGE-BAND-91', @UserId, N'AgeTestBands', 0, 1, @InvoiceOn, DATEADD(DAY, -91, @AgedOn), DATEADD(DAY, -91, @AgedOn), 10, 0, 0, 0),
+        (N'AGE-CREDIT-SALE', @UserId, N'AgeTestCredit', 0, 1, @InvoiceOn, @AgedOn, @AgedOn, 100, 0, 0, 0),
+        (N'AGE-CREDIT-NOTE', @UserId, N'AgeTestCredit', 1, 1, DATEADD(DAY, 1, @InvoiceOn), @AgedOn, @AgedOn, 25, 0, 0, 0),
+        (N'AGE-PURCHASE', @UserId, N'AgeTestPurchase', 2, 1, @InvoiceOn, @AgedOn, @AgedOn, 70, 0, 0, 0),
+        (N'AGE-PAY-SALE', @UserId, N'AgeTestPayment', 0, 2, @InvoiceOn, @PaymentOn, @PaymentOn, 20, 0, 5, 0),
+        (N'AGE-OPEN-SALE', @UserId, N'AgeTestOpening', 0, 1, @InvoiceOn, @PaymentOn, @PaymentOn, 20, 0, 0, 0),
+        (N'AGE-HIST-SALE', @UserId, N'AgeTestHistorical', 0, 1, @InvoiceOn, @AgedOn, @AgedOn, 100, 0, 0, 0),
+        (N'AGE-HIST-CREDIT', @UserId, N'AgeTestHistorical', 1, 1, DATEADD(DAY, 1, @AgedOn), DATEADD(DAY, 1, @AgedOn), DATEADD(DAY, 1, @AgedOn), 150, 0, 0, 0),
+        (N'AGE-ZERO-SALE', @UserId, N'AgeTestZero', 0, 1, @InvoiceOn, @PaymentOn, @PaymentOn, 25, 0, 0, 0),
+        (N'AGE-ZERO-CREDIT', @UserId, N'AgeTestZero', 1, 1, DATEADD(DAY, 1, @InvoiceOn), @PaymentOn, @PaymentOn, 25, 0, 0, 0);
+
+    INSERT Invoice.tbItem
+    (
+        InvoiceNumber,
+        CashCode,
+        InvoiceValue,
+        TaxValue
+    )
+    VALUES
+    (
+        N'AGE-PAY-SALE',
+        @CashCode,
+        20,
+        0
+    );
 
     -- Sales invoice insertion derives contractual dates. Restore the exact
     -- boundary dates required by this fixture after the trigger has run.
@@ -101,7 +132,7 @@ BEGIN TRY
         PaidOutValue
     )
     VALUES
-        (N'AGE-PAYMENT', @UserId, 1, N'AgeTestPayment', @AccountCode, '2026-01-20', 5, 0);
+        (N'AGE-PAYMENT', @UserId, 1, N'AgeTestPayment', @AccountCode, @PaymentOn, 5, 0);
 
     -- Namespace paths are navigation context and must not duplicate accounting rows.
     INSERT Subject.tbNamespace (ParentSubjectCode, ChildSubjectCode, Ordinal, IsDefault)
@@ -189,7 +220,7 @@ BEGIN TRY
     IF NOT EXISTS
     (
         SELECT 1
-        FROM Subject.fnDatedBalances('2026-01-31')
+        FROM Subject.fnDatedBalances(@AgedOn)
         WHERE SubjectCode = N'AgeTestHistorical'
           AND NativeStatementBalance = -100
           AND BusinessBalance = 100
@@ -198,7 +229,7 @@ BEGIN TRY
     OR NOT EXISTS
     (
         SELECT 1
-        FROM Subject.fnDatedBalances('2026-02-28')
+        FROM Subject.fnDatedBalances(@FollowingOn)
         WHERE SubjectCode = N'AgeTestHistorical'
           AND NativeStatementBalance = 50
           AND BusinessBalance = -50
@@ -220,6 +251,34 @@ BEGIN TRY
     FROM Subject.fnCurrentAgedInvoices(@AgedOn) AS aged
     WHERE aged.SubjectCode LIKE N'AgeTest%'
     ORDER BY aged.SubjectCode;
+
+    -- Posted payment corrections rebuild the affected subject explicitly at
+    -- the service/procedure boundary, outside the payment update trigger.
+    UPDATE Cash.tbPayment
+    SET PaidInValue = 6,
+        CashCode = @CashCode
+    WHERE PaymentCode = N'AGE-PAYMENT';
+
+    EXEC Subject.proc_Rebuild N'AgeTestPayment';
+
+    IF NOT EXISTS
+    (
+        SELECT 1
+        FROM Subject.fnCurrentAgedInvoices(@AgedOn)
+        WHERE SubjectCode = N'AgeTestPayment'
+          AND BusinessBalance = 14
+          AND StatementBusinessBalance = 14
+          AND ReconciliationResidual = 0
+    )
+        THROW 51060, 'An explicitly rebuilt posted-payment correction did not reconcile.', 1;
+
+    SELECT
+        PaymentUpdateBoundary = N'PASS',
+        BusinessBalance,
+        StatementBusinessBalance,
+        ReconciliationResidual
+    FROM Subject.fnCurrentAgedInvoices(@AgedOn)
+    WHERE SubjectCode = N'AgeTestPayment';
 
     ROLLBACK TRAN SubjectAgedBalancesTest;
 END TRY

@@ -610,6 +610,51 @@ BEGIN
         INSERT #Script (SqlStatement)
         VALUES
         (
+            N'    -- Period generation normally provisions the UK Corporation Tax
+    -- extension. DB3 migration imports periods directly, so provision any
+    -- missing statutory parameters after the years and periods exist.
+    IF ' + @QuotedDestinationDb + N'.Cash.fnGetBizTaxType() = 0
+       AND EXISTS
+       (
+           SELECT 1
+           FROM ' + @QuotedDestinationDb + N'.App.tbOptions
+           WHERE JurisdictionCode = N''UK''
+       )
+    BEGIN
+        INSERT INTO ' + @QuotedDestinationDb + N'.App.tbYearPeriodTaxUk
+        (
+            YearNumber, StartOn,
+            CorporationTaxMainRate, CorporationTaxSmallProfitsRate,
+            CorporationTaxMarginalReliefFraction,
+            CorporationTaxLowerLimit, CorporationTaxUpperLimit
+        )
+        SELECT period.YearNumber, period.StartOn,
+            seed.CorporationTaxMainRate,
+            seed.CorporationTaxSmallProfitsRate,
+            seed.CorporationTaxMarginalReliefFraction,
+            seed.CorporationTaxLowerLimit,
+            seed.CorporationTaxUpperLimit
+        FROM ' + @QuotedDestinationDb + N'.App.tbYearPeriod AS period
+        CROSS APPLY
+        (
+            SELECT TOP (1) ledger.*
+            FROM ' + @QuotedDestinationDb + N'.App.vwYearPeriodTaxUkSeed AS ledger
+            WHERE period.StartOn >= ledger.EffectiveFrom
+            ORDER BY ledger.EffectiveFrom DESC, ledger.SQLBuild DESC
+        ) AS seed
+        WHERE NOT EXISTS
+        (
+            SELECT 1
+            FROM ' + @QuotedDestinationDb + N'.App.tbYearPeriodTaxUk AS existing
+            WHERE existing.YearNumber = period.YearNumber
+              AND existing.StartOn = period.StartOn
+        );
+    END;'
+        );
+
+        INSERT #Script (SqlStatement)
+        VALUES
+        (
             N'    -- Dummy accounts are not operational DB4 accounts. Rebuild the
     -- affected Subjects from their real invoices and payments so migrated
     -- paid/open allocations replace the discarded DB3 balancing entries.
@@ -790,25 +835,6 @@ BEGIN
           WHERE current_default.ParentSubjectCode = ns.ParentSubjectCode
             AND current_default.IsDefault <> 0
       );'
-        );
-
-        INSERT #Script (SqlStatement)
-        VALUES
-        (
-            N'    UPDATE account
-    SET BalanceConstraintCode = 2
-    FROM ' + @QuotedDestinationDb + N'.Subject.tbAccount AS account
-    JOIN ' + @QuotedDestinationDb + N'.Cash.tbCategoryCodeMap AS category_map
-      ON category_map.CashCode = account.CashCode
-    JOIN ' + @QuotedDestinationDb + N'.Cash.tbCategory AS category
-      ON category.VersionId = category_map.VersionId
-     AND category.CategoryCode = category_map.CategoryCode
-    JOIN ' + @QuotedDestinationDb + N'.App.tbOptions AS options
-      ON options.CategoryVersionId = category_map.VersionId
-    WHERE account.AccountTypeCode = 2
-      AND account.BalanceConstraintCode = 0
-      AND category.CashTypeCode = 2
-      AND category.CashPolarityCode = 0;'
         );
 
         INSERT #Script (SqlStatement)

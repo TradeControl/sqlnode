@@ -113,9 +113,6 @@ WITH profile_context AS
       ON cash_period.CashCode = code.CashCode
     JOIN App.tbYearPeriod period
       ON period.StartOn = cash_period.StartOn
-    JOIN App.tbYear year_definition
-      ON year_definition.YearNumber = period.YearNumber
-     AND year_definition.CashStatusCode BETWEEN 1 AND 2
 ), distribution_by_year AS
 (
     SELECT period.YearNumber,

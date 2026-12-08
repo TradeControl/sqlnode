@@ -888,6 +888,7 @@
     <None Include="Tests\CorporationTaxLiabilityProjectionUK.sql" />
     <None Include="Tests\CorporationTaxStatementReconciliation.sql" />
     <None Include="Tests\TaxControlArchiveInvariant.sql" />
+    <None Include="Tests\BalanceSheetArchiveInvariant.sql" />
     <None Include="Tests\CorporationTaxOrderBook.sql" />
     <None Include="Tests\CorporationTaxOrderBookLiabilityUK.sql" />
     <None Include="Tests\CorporationTaxOrderBookAccrualUK.sql" />

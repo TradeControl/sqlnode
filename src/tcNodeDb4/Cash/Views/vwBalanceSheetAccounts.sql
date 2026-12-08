@@ -16,14 +16,51 @@ AS
 	)
 	, last_entries AS
 	(
-		SELECT account_statement.AccountCode, account_statement.StartOn, MAX(account_statement.EntryNumber) As EntryNumber
-		FROM Cash.vwAccountStatement account_statement 
-			JOIN cash_accounts ON account_statement.AccountCode = cash_accounts.AccountCode
-		GROUP BY account_statement.AccountCode, account_statement.StartOn
+		SELECT
+			account_statement.AccountCode,
+			CASE
+				WHEN account_statement.StartOn < account_statement.VisibleStartOn
+					THEN account_statement.VisibleStartOn
+				ELSE account_statement.StartOn
+			END AS StartOn,
+			MAX(account_statement.EntryNumber) AS EntryNumber
+		FROM
+		(
+			SELECT
+				statement.*,
+				visible_period.StartOn AS VisibleStartOn,
+				MAX
+				(
+					CASE
+						WHEN statement.StartOn < visible_period.StartOn
+							THEN statement.EntryNumber
+					END
+				) OVER (PARTITION BY statement.AccountCode) AS PriorEntryNumber
+			FROM Cash.vwAccountStatement AS statement
+				CROSS JOIN
+				(
+					SELECT MIN(period.StartOn) AS StartOn
+					FROM App.tbYear AS year_definition
+						JOIN App.tbYearPeriod AS period
+							ON year_definition.YearNumber = period.YearNumber
+					WHERE year_definition.CashStatusCode BETWEEN 1 AND 2
+				) AS visible_period
+		) AS account_statement
+			JOIN cash_accounts
+				ON account_statement.AccountCode = cash_accounts.AccountCode
+		WHERE account_statement.StartOn >= account_statement.VisibleStartOn
+		   OR account_statement.EntryNumber = account_statement.PriorEntryNumber
+		GROUP BY
+			account_statement.AccountCode,
+			CASE
+				WHEN account_statement.StartOn < account_statement.VisibleStartOn
+					THEN account_statement.VisibleStartOn
+				ELSE account_statement.StartOn
+			END
 	)
 	, closing_balance AS
 	(
-		SELECT account_statement.AccountCode,  account_statement.StartOn, account_statement.PaidBalance 
+		SELECT account_statement.AccountCode, last_entries.StartOn, account_statement.PaidBalance
 		FROM last_entries 
 			JOIN Cash.vwAccountStatement account_statement ON last_entries.AccountCode = account_statement.AccountCode
 				AND last_entries.EntryNumber = account_statement.EntryNumber
