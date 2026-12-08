@@ -21,7 +21,21 @@ IF @CorporationTaxSmallProfitsRate < 0
    OR @CorporationTaxMarginalReliefFraction > 1
     THROW 51331, 'The UK Corporation Tax rates or marginal-relief fraction are invalid.', 1;
 
-IF @CorporationTaxLowerLimit <= 0 OR @CorporationTaxUpperLimit <= @CorporationTaxLowerLimit
+IF NOT
+(
+    (
+        @CorporationTaxMainRate = @CorporationTaxSmallProfitsRate
+        AND @CorporationTaxMarginalReliefFraction = 0
+        AND @CorporationTaxLowerLimit = 0
+        AND @CorporationTaxUpperLimit = 0
+    )
+    OR
+    (
+        @CorporationTaxSmallProfitsRate < @CorporationTaxMainRate
+        AND @CorporationTaxLowerLimit > 0
+        AND @CorporationTaxUpperLimit > @CorporationTaxLowerLimit
+    )
+)
     THROW 51332, 'The UK Corporation Tax annual base limits are invalid.', 1;
 
 IF NOT EXISTS

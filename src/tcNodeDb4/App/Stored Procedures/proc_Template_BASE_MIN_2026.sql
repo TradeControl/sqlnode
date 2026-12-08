@@ -412,19 +412,9 @@ AS
         SELECT @SubjectCode = (SELECT SubjectCode FROM App.tbOptions);
 
         ----------------------------------------------------------------
-        -- DUMMY ACCOUNT (OPTIONAL)
+        -- AccountTypeCode 1 remains reserved for legacy compatibility.
+        -- Operational dummy accounts are no longer created.
         ----------------------------------------------------------------
-        IF (LEN(COALESCE(@DummyAccount, '')) > 0)
-        BEGIN
-            EXEC Subject.proc_DefaultSubjectCode
-                 @SubjectName = @DummyAccount,
-                 @SubjectCode = @AccountCode OUTPUT;
-
-            INSERT INTO Subject.tbAccount
-                (AccountCode, SubjectCode, AccountName, AccountTypeCode, CashCode)
-            VALUES
-                (@AccountCode, @SubjectCode, @DummyAccount, 1, NULL);
-        END
 
         ----------------------------------------------------------------
         -- CAPITAL (MINIMALIST: EQUIPMENT + ADJUSTMENTS)

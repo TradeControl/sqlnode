@@ -2,9 +2,12 @@ CREATE VIEW Cash.vwBalanceSheetTax
 AS
 	WITH period_totals AS
 	(
-		SELECT DATEFROMPARTS(YEAR(PeriodEnd), MONTH(PeriodEnd), 1) AS StartOn,
-			TaxDue AS BusinessTax
-		FROM Cash.vwTaxBizComputationByYear
+		SELECT DATEFROMPARTS(YEAR(computation.PeriodEnd), MONTH(computation.PeriodEnd), 1) AS StartOn,
+			computation.TaxDue AS BusinessTax
+		FROM Cash.fnTaxBizComputationByYearSelected() computation
+			JOIN App.tbYear year_definition
+				ON year_definition.YearNumber = computation.YearNumber
+		WHERE year_definition.CashStatusCode BETWEEN 1 AND 3
 	), tax_entries AS
 	(
 		SELECT StartOn, SUM(BusinessTax) AS TaxDue, 0 AS TaxPaid

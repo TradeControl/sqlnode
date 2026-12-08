@@ -159,22 +159,33 @@ BEGIN TRY
     )
         THROW 51417, 'The UK computation has not demonstrably replaced the flat-rate control.', 1;
 
-    IF EXISTS
+    DECLARE @ExpectedTaxControlBalance decimal(38,5) =
     (
-        SELECT computation.YearNumber
-        FROM Cash.vwTaxBizComputationByYear computation
-        JOIN Cash.fnTaxTypeDueDates(Cash.fnGetBizTaxType(), 0) due
-          ON CONVERT(date, due.PayFrom) = computation.PeriodStart
-         AND CONVERT(date, due.PayTo) = DATEADD(day, 1, computation.PeriodEnd)
-        OUTER APPLY
-        (
-            SELECT StatementTaxDue = SUM(statement.TaxDue)
-            FROM Cash.vwTaxBizStatement statement
-            WHERE CONVERT(date, statement.StartOn) = CONVERT(date, due.PayOn)
-        ) statement
-        WHERE computation.TaxDue <> COALESCE(statement.StatementTaxDue, 0)
+        SELECT SUM(liability.LiabilityAmount)
+        FROM Cash.vwTaxBizLiability liability
+        JOIN App.tbYear year_definition
+          ON year_definition.YearNumber = liability.YearNumber
+        WHERE year_definition.CashStatusCode BETWEEN 1 AND 3
+          AND liability.PayOn IS NOT NULL
     )
-        THROW 51418, 'The CT statement liability does not reconcile to the selected annual computation.', 1;
+    +
+    (
+        SELECT SUM((payment.PaidOutValue * -1) + payment.PaidInValue)
+        FROM Cash.tbPayment payment
+        JOIN Cash.tbTaxType tax_type
+          ON tax_type.CashCode = payment.CashCode
+         AND tax_type.TaxTypeCode = Cash.fnGetBizTaxType()
+    );
+
+    DECLARE @StatementTaxControlBalance decimal(38,5);
+
+    SELECT TOP (1) @StatementTaxControlBalance = Balance
+    FROM Cash.vwTaxBizStatement
+    ORDER BY StartOn DESC, TaxDue DESC;
+
+    IF COALESCE(@StatementTaxControlBalance, 0)
+        <> COALESCE(@ExpectedTaxControlBalance, 0)
+        THROW 51418, 'The CT statement control balance omits a historical liability or payment.', 1;
 
     SELECT selected.YearNumber,
            LegacyTaxDue = legacy.TaxDue,
@@ -192,6 +203,9 @@ BEGIN TRY
         @PeriodStart = computation.PeriodStart,
         @PeriodEnd = DATEADD(day, 1, computation.PeriodEnd)
     FROM Cash.vwTaxBizComputationByYear computation
+    JOIN App.tbYear year_definition
+      ON year_definition.YearNumber = computation.YearNumber
+    WHERE year_definition.CashStatusCode BETWEEN 1 AND 2
     ORDER BY computation.YearNumber;
 
     IF NOT EXISTS
@@ -224,8 +238,9 @@ BEGIN TRY
     SELECT @TaxExpenseBefore = SUM(TaxDue)
     FROM Cash.vwTaxBizComputationByYear;
 
-    SELECT @TaxBalanceBefore = SUM(TaxDue + TaxPaid)
-    FROM Cash.vwTaxBizStatement;
+    SELECT TOP (1) @TaxBalanceBefore = Balance
+    FROM Cash.vwTaxBizStatement
+    ORDER BY StartOn DESC, TaxDue DESC;
 
     UPDATE Cash.tbPayment
     SET PaidOutValue = PaidOutValue + 1
@@ -234,14 +249,24 @@ BEGIN TRY
     IF (SELECT SUM(TaxDue) FROM Cash.vwTaxBizComputationByYear) <> @TaxExpenseBefore
         THROW 51427, 'Changing a tax settlement changed the calculated tax expense.', 1;
 
-    IF (SELECT SUM(TaxDue + TaxPaid) FROM Cash.vwTaxBizStatement) <> @TaxBalanceBefore - 1
+    DECLARE @TaxBalanceAfter decimal(38,5);
+
+    SELECT TOP (1) @TaxBalanceAfter = Balance
+    FROM Cash.vwTaxBizStatement
+    ORDER BY StartOn DESC, TaxDue DESC;
+
+    IF @TaxBalanceAfter <> @TaxBalanceBefore - 1
         THROW 51428, 'Changing a tax settlement did not change the tax-control balance by the same amount.', 1;
 
     UPDATE Cash.tbPayment
     SET PaidOutValue = @OriginalPaidOut
     WHERE PaymentCode = @PaymentCode;
 
-    IF (SELECT SUM(TaxDue + TaxPaid) FROM Cash.vwTaxBizStatement) <> @TaxBalanceBefore
+    SELECT TOP (1) @TaxBalanceAfter = Balance
+    FROM Cash.vwTaxBizStatement
+    ORDER BY StartOn DESC, TaxDue DESC;
+
+    IF @TaxBalanceAfter <> @TaxBalanceBefore
         THROW 51429, 'Reversing the tax-settlement fixture did not restore the prior balance.', 1;
 
     DECLARE @SubjectCode nvarchar(10);

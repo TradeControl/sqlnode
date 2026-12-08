@@ -71,4 +71,17 @@ IF NOT EXISTS
 )
     THROW 51383, 'The CTM03935 associated-company example did not reconcile.', 1;
 
+-- From FY 2015 through FY 2022 ordinary companies used one unified rate, so
+-- marginal-relief limits and fractions are not applicable.
+IF NOT EXISTS
+(
+    SELECT 1
+    FROM Cash.fnTaxCorpMarginalReliefUK
+        (56648.69, 0, '20150801', '20160731', 0, 0.20, 0.20, 0, 0, 0)
+    WHERE CalculationCode = N'UNIFIED-RATE'
+      AND MarginalRelief = 0
+      AND CorporationTaxChargeable = 11329.738
+)
+    THROW 51384, 'The historical unified-rate example did not reconcile.', 1;
+
 PRINT 'Corporation Tax marginal-relief authority regression passed.';

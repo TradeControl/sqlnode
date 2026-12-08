@@ -33,7 +33,6 @@ RETURN
           AND vat.IsEnabled = 1
           AND category.CashTypeCode = 0
           AND category.IsEnabled = 1
-          AND (code.CashCode IS NULL OR code.IsEnabled = 1)
     ),
     cashcode_candidates AS
     (

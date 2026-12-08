@@ -4,6 +4,23 @@ AS
 	(
 		SELECT PayOn, PayFrom, PayTo FROM Cash.fnTaxTypeDueDates(1, 0)
 	),
+	vat_periods AS
+	(
+		SELECT
+			period.StartOn,
+			(
+				SELECT due.PayTo
+				FROM vat_dates due
+				WHERE period.StartOn >= due.PayFrom
+				  AND period.StartOn < due.PayTo
+			) AS VatEndOn
+		FROM App.tbYearPeriod period
+			JOIN App.tbYear year_definition
+				ON year_definition.YearNumber = period.YearNumber
+		-- Archived VAT remains part of the accounting control balance; forecast
+		-- periods do not become liabilities until they are current or closed.
+		WHERE year_definition.CashStatusCode BETWEEN 1 AND 3
+	),
 	vat_codes AS
 	(
 		SELECT CashCode
@@ -12,8 +29,11 @@ AS
 	),
 	vat_results AS
 	(
-		SELECT StartOn, netVatDue
-		FROM Cash.vwTaxVatSubmission
+		SELECT period.VatEndOn, SUM(summary.netVatDue) AS netVatDue
+		FROM Cash.vwTaxVatSummary summary
+			JOIN vat_periods period
+				ON period.StartOn = summary.StartOn
+		GROUP BY period.VatEndOn
 	),
 	vat_unordered AS
 	(
@@ -24,7 +44,7 @@ AS
 			0 AS EventOrder,
 			CAST(N'' AS nvarchar(20)) AS EventCode
 		FROM vat_results r
-			JOIN vat_dates ON r.StartOn = vat_dates.PayTo
+			JOIN vat_dates ON r.VatEndOn = vat_dates.PayTo
 
 		UNION ALL
 

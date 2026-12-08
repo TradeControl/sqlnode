@@ -73,13 +73,13 @@ RETURN
         FROM invoiced_projects
         GROUP BY StartOn
 
-        UNION
+        UNION ALL
 
         SELECT StartOn, NetProfit = SUM(InvoiceValue)
         FROM invoiced_items
         GROUP BY StartOn
 
-        UNION
+        UNION ALL
 
         SELECT StartOn, NetProfit = SUM(AssetValue)
         FROM assets

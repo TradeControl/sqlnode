@@ -27,8 +27,18 @@ CREATE TABLE [App].[tbYearPeriodTaxUk]
     ),
     CONSTRAINT [CK_App_tbYearPeriodTaxUk_Limits] CHECK
     (
-        CorporationTaxLowerLimit > 0
-        AND CorporationTaxUpperLimit > CorporationTaxLowerLimit
+        (
+            CorporationTaxMainRate = CorporationTaxSmallProfitsRate
+            AND CorporationTaxMarginalReliefFraction = 0
+            AND CorporationTaxLowerLimit = 0
+            AND CorporationTaxUpperLimit = 0
+        )
+        OR
+        (
+            CorporationTaxSmallProfitsRate < CorporationTaxMainRate
+            AND CorporationTaxLowerLimit > 0
+            AND CorporationTaxUpperLimit > CorporationTaxLowerLimit
+        )
     )
 );
 GO

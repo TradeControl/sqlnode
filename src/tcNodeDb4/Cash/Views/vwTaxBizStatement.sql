@@ -5,7 +5,12 @@ AS
 	(
 		SELECT liability.PayOn AS StartOn, liability.LiabilityAmount AS BusinessTax
 		FROM Cash.vwTaxBizLiability liability
-		WHERE liability.IsAccrualReady = 1
+			JOIN App.tbYear year_definition
+				ON year_definition.YearNumber = liability.YearNumber
+		-- The accounting statement must retain historical estimated charges even
+		-- when they are not filing/accrual ready (for example a split-rate year).
+		-- Forecast liabilities remain outside the posted control account.
+		WHERE year_definition.CashStatusCode BETWEEN 1 AND 3
 		  AND liability.PayOn IS NOT NULL
 	), tax_entries AS
 	(

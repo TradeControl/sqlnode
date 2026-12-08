@@ -8,6 +8,16 @@ AS
                 ON year.YearNumber = period.YearNumber
         WHERE year.CashStatusCode BETWEEN 1 AND 2
     ),
+    global_start AS
+    (
+        SELECT MIN(StartOn) AS StartOn
+        FROM App.tbYearPeriod
+    ),
+    balance_start AS
+    (
+        SELECT MIN(StartOn) AS StartOn
+        FROM financial_periods
+    ),
     subject_instances AS
     (
         SELECT
@@ -37,10 +47,35 @@ AS
         FROM subject_instances AS instance
             CROSS JOIN financial_periods AS period
     ),
+    statement_scope AS
+    (
+        SELECT
+            statement.*,
+            balance_start.StartOn AS BalanceStartOn,
+            global_start.StartOn AS GlobalStartOn,
+            MAX
+            (
+                CASE
+                    WHEN statement.TransactedOn >= global_start.StartOn
+                     AND statement.TransactedOn < balance_start.StartOn
+                        THEN statement.RowNumber
+                END
+            ) OVER
+            (
+                PARTITION BY statement.SubjectCode, statement.ParentSubjectCode
+            ) AS PriorRowNumber
+        FROM Subject.vwAssetStatement AS statement
+            CROSS JOIN balance_start
+            CROSS JOIN global_start
+    ),
     subject_statements AS
     (
         SELECT
-            statement.StartOn,
+            CASE
+                WHEN statement.TransactedOn < statement.BalanceStartOn
+                    THEN statement.BalanceStartOn
+                ELSE statement.StartOn
+            END AS StartOn,
             statement.SubjectCode,
             statement.ParentSubjectCode,
             statement.RowNumber,
@@ -51,11 +86,15 @@ AS
                 PARTITION BY
                     statement.SubjectCode,
                     statement.ParentSubjectCode,
-                    statement.StartOn
-                ORDER BY statement.StartOn
+                    CASE
+                        WHEN statement.TransactedOn < statement.BalanceStartOn
+                            THEN statement.BalanceStartOn
+                        ELSE statement.StartOn
+                    END
             ) AS LastRowNumber
-        FROM Subject.vwAssetStatement AS statement
-        WHERE statement.TransactedOn >= (SELECT StartOn FROM Cash.vwBalanceStartOn)
+        FROM statement_scope AS statement
+        WHERE statement.TransactedOn >= statement.BalanceStartOn
+           OR statement.RowNumber = statement.PriorRowNumber
     ),
     subject_balances AS
     (

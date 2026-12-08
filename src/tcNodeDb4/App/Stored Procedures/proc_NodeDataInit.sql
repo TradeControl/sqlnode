@@ -574,7 +574,8 @@ BEGIN TRY
 		, (3, 'Quote')
 		, (4, 'Business Tax')
 		, (5, 'Vat')
-		, (6, 'Forecast');
+		, (6, 'Forecast')
+		, (7, 'Transfers');
 
 	IF NOT EXISTS(SELECT * FROM Cash.tbPolarity)
 		INSERT INTO Cash.tbPolarity (CashPolarityCode, CashPolarity)
@@ -832,7 +833,7 @@ BEGIN TRY
 		, (3012, 'Ok to raise an invoice for this task? Use the Invoicing program to create specific invoice types with multiple tasks and additional charges.', 0)
 		, (3013, 'Current Balance', 0)
 		, (3014, 'This entry cannot be rescheduled', 0)
-		, (3015, 'Dummy accounts should not be assigned a cash code', 0)
+		, (3015, 'Dummy accounts are retired and cannot be created or modified', 0)
 		, (3016, 'Operations cannot end before they have been started', 0)
 		, (3017, 'Cash codes must be of catagory type MONEY', 0)
 		, (3018, 'The balance for this account is zero. Check for unposted payments.', 0)

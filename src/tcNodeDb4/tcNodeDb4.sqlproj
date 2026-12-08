@@ -870,7 +870,6 @@
     <PostDeploy Include="Script.PostDeployment.sql" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="Scripts\DB3-DB4 migration script.sql" />
     <None Include="Scripts\EXEC_DatasetSyntheticMIS.sql" />
     <None Include="Scripts\EXEC_DatasetSyntheticMIS_Year3_Additive.sql" />
     <None Include="Scripts\PROOF_CashStatementReconciliation.sql" />
@@ -888,6 +887,7 @@
     <None Include="Tests\CorporationTaxPeriodParametersUk.sql" />
     <None Include="Tests\CorporationTaxLiabilityProjectionUK.sql" />
     <None Include="Tests\CorporationTaxStatementReconciliation.sql" />
+    <None Include="Tests\TaxControlArchiveInvariant.sql" />
     <None Include="Tests\CorporationTaxOrderBook.sql" />
     <None Include="Tests\CorporationTaxOrderBookLiabilityUK.sql" />
     <None Include="Tests\CorporationTaxOrderBookAccrualUK.sql" />

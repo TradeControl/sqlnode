@@ -58,8 +58,17 @@ IF EXISTS
        OR CorporationTaxMainRate > 1
        OR CorporationTaxMarginalReliefFraction < 0
        OR CorporationTaxMarginalReliefFraction > 1
-       OR CorporationTaxLowerLimit <= 0
-       OR CorporationTaxUpperLimit <= CorporationTaxLowerLimit
+       OR NOT
+       (
+           (CorporationTaxMainRate = CorporationTaxSmallProfitsRate
+            AND CorporationTaxMarginalReliefFraction = 0
+            AND CorporationTaxLowerLimit = 0
+            AND CorporationTaxUpperLimit = 0)
+           OR
+           (CorporationTaxSmallProfitsRate < CorporationTaxMainRate
+            AND CorporationTaxLowerLimit > 0
+            AND CorporationTaxUpperLimit > CorporationTaxLowerLimit)
+       )
 )
     THROW 51395, 'A UK tax-period extension contains invalid statutory parameters.', 1;
 
@@ -67,18 +76,27 @@ IF EXISTS
 (
     SELECT 1
     FROM App.vwYearPeriodTaxUkSeed
-    WHERE SQLDataVersion <> 4 OR SQLRelease <> 1 OR SQLBuild <> 22
+    WHERE SQLDataVersion <> 4 OR SQLRelease <> 1 OR SQLBuild <> 23
        OR CorporationTaxSmallProfitsRate < 0
        OR CorporationTaxSmallProfitsRate > CorporationTaxMainRate
        OR CorporationTaxMainRate > 1
        OR CorporationTaxMarginalReliefFraction < 0
        OR CorporationTaxMarginalReliefFraction > 1
-       OR CorporationTaxLowerLimit <= 0
-       OR CorporationTaxUpperLimit <= CorporationTaxLowerLimit
+       OR NOT
+       (
+           (CorporationTaxMainRate = CorporationTaxSmallProfitsRate
+            AND CorporationTaxMarginalReliefFraction = 0
+            AND CorporationTaxLowerLimit = 0
+            AND CorporationTaxUpperLimit = 0)
+           OR
+           (CorporationTaxSmallProfitsRate < CorporationTaxMainRate
+            AND CorporationTaxLowerLimit > 0
+            AND CorporationTaxUpperLimit > CorporationTaxLowerLimit)
+       )
        OR IsProvisional NOT IN (0, 1)
        OR NULLIF(SourceReference, N'') IS NULL
 )
-    THROW 51400, 'The UK seed ledger is invalid or is not pinned to SQL build 4.1.22.', 1;
+    THROW 51400, 'The UK seed ledger is invalid or is not pinned to SQL build 4.1.23.', 1;
 
 DECLARE
     @YearNumber smallint,

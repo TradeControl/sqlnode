@@ -123,6 +123,16 @@ AS
 		GROUP BY
 			StartOn,
 			TaxCode
+	), vat_ranked AS
+	(
+		SELECT
+			vat_tran.*,
+			AdjustmentRow = ROW_NUMBER() OVER
+			(
+				PARTITION BY StartOn
+				ORDER BY TaxCode
+			)
+		FROM vat_tran
 	)
 	SELECT 
 		vt.StartOn
@@ -134,15 +144,15 @@ AS
 		, vt.vatDueAcquisitions
 		, vt.vatDueSales
 		, vt.vatReclaimedCurrPeriod
-		, p.VatAdjustment vatAdjustment
+		, CAST(CASE vt.AdjustmentRow WHEN 1 THEN p.VatAdjustment ELSE 0 END AS decimal(18,5)) vatAdjustment
 		, CAST
 		  (
 			vatDueSales
 			+ vatDueAcquisitions
 			+ vatReclaimedCurrPeriod
-			+ p.VatAdjustment AS decimal(18,5)
+			+ CASE vt.AdjustmentRow WHEN 1 THEN p.VatAdjustment ELSE 0 END AS decimal(18,5)
 		  ) AS netVatDue
-	FROM vat_tran vt
+	FROM vat_ranked vt
 		JOIN App.tbYearPeriod AS p
 			ON vt.StartOn = p.StartOn
 GO

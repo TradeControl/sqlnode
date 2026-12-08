@@ -36,14 +36,11 @@ AS
                 FROM App.tbText AS app_text
                 WHERE app_text.TextId = 3005
             ) AS PaymentCode,
-            DATEADD(
-                HOUR,
-                -1,
-                (
-                    SELECT MIN(payment.PaidOn)
-                    FROM Cash.tbPayment AS payment
-                    WHERE payment.AccountCode = cash_account.AccountCode
-                )
+            -- Opening balances belong to the statement's first accounting
+            -- period, even when an account's first payment occurs years later.
+            (
+                SELECT MIN(year_period.StartOn)
+                FROM App.tbYearPeriod AS year_period
             ) AS PaidOn,
             cash_account.OpeningBalance AS Paid
         FROM Subject.tbAccount AS cash_account

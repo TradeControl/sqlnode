@@ -128,6 +128,15 @@ AS
 		(
 			SELECT 1
 			FROM inserted i
+			JOIN Subject.tbAccount account ON account.AccountCode = i.AccountCode
+			WHERE account.AccountTypeCode = 1
+		)
+			THROW 51017, 'Payments cannot be posted to retired dummy accounts.', 1;
+
+		IF EXISTS
+		(
+			SELECT 1
+			FROM inserted i
 			JOIN Cash.tbCode cash_code ON cash_code.CashCode = i.CashCode
 			WHERE cash_code.IsEnabled = 0
 		)
@@ -261,6 +270,15 @@ FOR UPDATE
 AS
     SET NOCOUNT ON;
     BEGIN TRY
+
+		IF EXISTS
+		(
+			SELECT 1
+			FROM inserted i
+			JOIN Subject.tbAccount account ON account.AccountCode = i.AccountCode
+			WHERE account.AccountTypeCode = 1
+		)
+			THROW 51017, 'Payments cannot be posted to retired dummy accounts.', 1;
 
 		IF UPDATE(CashCode) AND EXISTS
 		(

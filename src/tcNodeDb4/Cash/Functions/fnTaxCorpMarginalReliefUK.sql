@@ -64,8 +64,12 @@ RETURN
                 WHEN @MainRate IS NULL OR @MainRate < 0 OR @MainRate > 1
                   OR @SmallProfitsRate IS NULL OR @SmallProfitsRate < 0 OR @SmallProfitsRate > @MainRate
                     THEN N'CTMR-RATES-INVALID'
-                WHEN @LowerLimit IS NULL OR @LowerLimit <= 0
-                  OR @UpperLimit IS NULL OR @UpperLimit <= @LowerLimit
+                WHEN @MainRate = @SmallProfitsRate
+                 AND (@StandardFraction <> 0 OR @LowerLimit <> 0 OR @UpperLimit <> 0)
+                    THEN N'CTMR-UNIFIED-PARAMETERS'
+                WHEN @MainRate <> @SmallProfitsRate
+                 AND (@LowerLimit IS NULL OR @LowerLimit <= 0
+                  OR @UpperLimit IS NULL OR @UpperLimit <= @LowerLimit)
                     THEN N'CTMR-LIMITS-INVALID'
                 WHEN @StandardFraction IS NULL OR @StandardFraction < 0 OR @StandardFraction > 1
                     THEN N'CTMR-FRACTION-INVALID'
@@ -97,12 +101,15 @@ RETURN
             CalculationCode = CONVERT(nvarchar(20), CASE
                 WHEN FindingCode IS NOT NULL THEN N'INVALID'
                 WHEN TaxableTotalProfits = 0 THEN N'NO-TAX'
+                WHEN MainRate = SmallProfitsRate THEN N'UNIFIED-RATE'
                 WHEN AugmentedProfits <= AdjustedLowerLimit THEN N'SMALL-PROFITS'
                 WHEN AugmentedProfits <= AdjustedUpperLimit THEN N'MARGINAL-RELIEF'
                 ELSE N'MAIN-RATE'
             END),
             TaxBeforeMarginalRelief = CONVERT(decimal(38,5), ROUND(CASE
                 WHEN FindingCode IS NOT NULL OR TaxableTotalProfits = 0 THEN 0
+                WHEN MainRate = SmallProfitsRate
+                    THEN TaxableTotalProfits * MainRate
                 WHEN AugmentedProfits <= AdjustedLowerLimit
                     THEN TaxableTotalProfits * SmallProfitsRate
                 ELSE TaxableTotalProfits * MainRate

@@ -54,7 +54,7 @@ BEGIN
 			RAISERROR (@Msg, 10, 1)
 			ROLLBACK
 			END
-		ELSE IF EXISTS (SELECT * FROM inserted i JOIN Cash.tbCode c ON i.CashCode = c.CashCode WHERE AccountTypeCode = 1)
+		ELSE IF EXISTS (SELECT * FROM inserted i WHERE AccountTypeCode = 1)
 			BEGIN
 			SELECT @Msg = Message FROM App.tbText WHERE TextId = 3015;
 			RAISERROR (@Msg, 10, 1)
