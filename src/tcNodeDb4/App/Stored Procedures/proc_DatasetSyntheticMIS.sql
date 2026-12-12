@@ -40,6 +40,10 @@ AS
 	SET NOCOUNT, XACT_ABORT ON;
 
 	BEGIN TRY
+		IF (SELECT COUNT_BIG(*) FROM App.tbOptions) <> 1
+			OR EXISTS (SELECT 1 FROM App.tbOptions WHERE IsLive <> 0)
+			THROW 51321, 'DatasetSyntheticMIS: synthetic generation is permitted only for a commissioned demonstration tenant.', 1;
+
 		IF @FirstYearPriceRatio IS NULL OR @FirstYearPriceRatio <= 0
 			THROW 51320, 'DatasetSyntheticMIS: @FirstYearPriceRatio must be greater than zero.', 1;
 
@@ -100,6 +104,10 @@ AS
 			@CompletedYearCount = @CompletedYearCount,
 			@FinancialMonth = @FinancialMonth,
 			@AsOfDate = @AsOfDate;
+
+		IF (SELECT COUNT_BIG(*) FROM App.tbOptions) <> 1
+			OR EXISTS (SELECT 1 FROM App.tbOptions WHERE IsLive <> 0)
+			THROW 51322, 'DatasetSyntheticMIS: demonstration tenant classification was not preserved during bootstrap.', 1;
 
         EXEC App.proc_DatasetSyntheticMIS_StatutoryProfile
 			@AsOfDate = @AsOfDate,
@@ -288,4 +296,5 @@ AS
 	END TRY
 	BEGIN CATCH
 		EXEC App.proc_ErrorLog;
+		THROW;
 	END CATCH

@@ -11,7 +11,8 @@
 	@VatNumber NVARCHAR(20) = null,
 	@CalendarCode NVARCHAR(10),
 	@JurisdictionCode NVARCHAR(10),
-	@UnitOfCharge NVARCHAR(5) = NULL
+	@UnitOfCharge NVARCHAR(5) = NULL,
+	@IsLive BIT = 1
 )
 AS
 SET NOCOUNT, XACT_ABORT ON;
@@ -103,6 +104,7 @@ BEGIN TRY
 		BucketTypeCode,
 		TaxHorizon,
 		IsAutoOffsetDays,
+		IsLive,
 		JurisdictionCode,
 		UnitOfCharge,
 		SupportRequestTemplateId,
@@ -120,6 +122,7 @@ BEGIN TRY
 		1,
 		730,
 		0,
+		@IsLive,
 		@JurisdictionCode,
 		@UnitOfCharge,
 		@SupportRequestTemplateId,

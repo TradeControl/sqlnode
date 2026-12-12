@@ -1,7 +1,12 @@
 CREATE PROCEDURE App.proc_NodeDataInit
+(
+	@ClearOperationalHistory bit = 0
+)
 AS
 SET NOCOUNT, XACT_ABORT ON;
 BEGIN TRY
+	IF EXISTS (SELECT 1 FROM App.tbOptions WHERE IsLive <> 0)
+		THROW 51324, 'NodeDataInit: a live tenant cannot be re-initialised.', 1;
 
 	BEGIN TRAN
 	DELETE FROM Cash.tbReportingProfileSetting;
@@ -27,10 +32,60 @@ BEGIN TRY
 	DELETE FROM dbo.AspNetUsers;
 	DELETE FROM Cash.tbPayment;
 	DELETE FROM Invoice.tbInvoice;
+
 	DELETE FROM Project.tbFlow;
 	DELETE FROM Project.tbProject;
 	DELETE FROM Object.tbFlow;
 	DELETE FROM Object.tbObject;
+
+	-- A demonstration rebuild is itself represented by an active execution, so
+	-- ordinary resets must retain operational history. Promotion to live is a
+	-- distinct clean-room boundary: remove all demo executions and events, then
+	-- restore production numbering without deleting lookup rows referenced by
+	-- document templates. Synthetic object references have been removed above,
+	-- so their extra Works Order register can now be discarded safely.
+	IF @ClearOperationalHistory <> 0
+	BEGIN
+		DELETE FROM App.tbExecution;
+		DELETE FROM App.tbEventLog;
+
+		DELETE FROM App.tbRegister
+		WHERE RegisterName NOT IN
+		(
+			N'Event Log',
+			N'Expenses',
+			N'Project',
+			N'Purchase Order',
+			N'Sales Order'
+		);
+
+		UPDATE App.tbRegister
+		SET NextNumber = CASE RegisterName
+			WHEN N'Event Log' THEN 1
+			WHEN N'Expenses' THEN 40000
+			WHEN N'Project' THEN 30000
+			WHEN N'Purchase Order' THEN 20000
+			WHEN N'Sales Order' THEN 10000
+		END
+		WHERE RegisterName IN
+		(
+			N'Event Log',
+			N'Expenses',
+			N'Project',
+			N'Purchase Order',
+			N'Sales Order'
+		);
+
+		UPDATE Invoice.tbType
+		SET NextNumber = CASE InvoiceTypeCode
+			WHEN 0 THEN 10000
+			WHEN 1 THEN 20000
+			WHEN 2 THEN 30000
+			WHEN 3 THEN 40000
+		END
+		WHERE InvoiceTypeCode IN (0, 1, 2, 3);
+	END
+
 	DELETE FROM Subject.tbAccount;
 	DELETE FROM Subject.tbVirtual;
 	DELETE FROM Subject.tbSubject;
@@ -849,4 +904,5 @@ BEGIN TRY
 END TRY
 BEGIN CATCH
 	EXEC App.proc_ErrorLog;
+	THROW;
 END CATCH

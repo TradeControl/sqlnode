@@ -11,6 +11,10 @@ CREATE PROCEDURE App.proc_DatasetSyntheticMIS_Bootstrap
 AS
 	SET NOCOUNT, XACT_ABORT ON;
 
+	IF (SELECT COUNT_BIG(*) FROM App.tbOptions) <> 1
+		OR EXISTS (SELECT 1 FROM App.tbOptions WHERE IsLive <> 0)
+		THROW 51323, 'DatasetSyntheticMIS bootstrap is permitted only for a commissioned demonstration tenant.', 1;
+
 	IF @CompletedYearCount NOT BETWEEN 1 AND 10
 		THROW 51006, 'DatasetSyntheticMIS: @CompletedYearCount must be between 1 and 10.', 1;
 
@@ -95,15 +99,26 @@ AS
 		)
 		SET @VatNumber = N'999000001';
 
-	IF NOT EXISTS (SELECT 1 FROM Usr.vwCredentials)
-		THROW 51001, 'DatasetSyntheticMIS: current user is not registered. Web initialization required.', 1;
+	-- Background execution must not infer the commissioning identity from the
+	-- SQL connection principal. Hosted tenants share that principal, and a
+	-- recently recommissioned browser can also hold a stale authentication
+	-- cookie. Select an enabled business profile that is durably linked to an
+	-- Identity row, preferring an administrator.
+	DECLARE @IdentityUserId nvarchar(450);
 
-	SELECT
+	SELECT TOP (1)
+		@IdentityUserId = asp.Id,
 		@FullName = u.UserName,
 		@UserEmailAddress = u.EmailAddress
-	FROM Usr.vwCredentials uc
-		JOIN Usr.tbUser u
-			ON u.UserId = uc.UserId;
+	FROM Usr.tbUser u
+		JOIN dbo.AspNetUsers asp
+			ON asp.UserName = u.EmailAddress
+			OR asp.Email = u.EmailAddress
+	WHERE u.IsEnabled <> 0
+	ORDER BY u.IsAdministrator DESC, u.UserId, asp.Id;
+
+	IF @IdentityUserId IS NULL
+		THROW 51004, 'DatasetSyntheticMIS: no enabled business profile is linked to an Identity user.', 1;
 
 	SELECT TOP (1)
 		@CalendarCode = CalendarCode
@@ -137,17 +152,6 @@ AS
 
 	IF @SubjectCode IS NULL OR @BusinessName IS NULL OR @BusinessAddress IS NULL OR @FullName IS NULL OR @CalendarCode IS NULL OR @JurisdictionCode IS NULL OR @UnitOfCharge IS NULL
 		THROW 51002, 'DatasetSyntheticMIS: unable to reverse engineer required node configuration.', 1;
-
-	DECLARE @IdentityUserId nvarchar(450);
-
-	SELECT TOP (1) @IdentityUserId = au.Id
-	FROM dbo.AspNetUsers au
-	WHERE au.UserName = @UserEmailAddress
-		OR au.Email = @UserEmailAddress
-	ORDER BY au.Id;
-
-	IF @IdentityUserId IS NULL
-		THROW 51004, 'DatasetSyntheticMIS: current Identity user not found in dbo.AspNetUsers.', 1;
 
 	DECLARE
 		@KeepDomainUserCount int = (SELECT COUNT(*) FROM Usr.tbUser),
@@ -204,7 +208,8 @@ AS
 		@VatNumber = @VatNumber,
 		@CalendarCode = @CalendarCode,
 		@JurisdictionCode = @JurisdictionCode,
-		@UnitOfCharge = @UnitOfCharge;
+		@UnitOfCharge = @UnitOfCharge,
+		@IsLive = 0;
 
 	-- NodeBusinessInit creates the administrator needed by a new node. Replace
 	-- that bootstrap row with the complete pre-existing business directory.

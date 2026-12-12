@@ -8,6 +8,7 @@ CREATE TABLE [App].[tbOptions] (
     [BucketIntervalCode] SMALLINT       CONSTRAINT [DF_App_tbOptions_BucketIntervalCode] DEFAULT ((1)) NOT NULL,
     [TaxHorizon]         SMALLINT       CONSTRAINT [DF_App_tbOptions_TaxHorizon] DEFAULT ((90)) NOT NULL,
     [IsAutoOffsetDays]   BIT            CONSTRAINT [DF_App_tbOptions_IsAutoOffsetDays] DEFAULT ((0)) NOT NULL,
+    [IsLive]             BIT            CONSTRAINT [DF_App_tbOptions_IsLive] DEFAULT ((1)) NOT NULL,
     [JurisdictionCode]   NVARCHAR (10)  NOT NULL,
     [UnitOfCharge]       NVARCHAR (5)   NULL,
     [MinerFeeCode]       NVARCHAR (50)  NULL,
