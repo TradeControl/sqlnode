@@ -35,8 +35,8 @@ BEGIN
     ;WITH EffectiveAccountMappings AS
     (
         SELECT DISTINCT
-            CASE mapping.MappingRoot
-                WHEN N'CA-LIAB' THEN N'BalanceSheet.NonCurrentLiabilities'
+            CASE mapping.TagCode
+                WHEN N'BalanceSheet.CreditorsDueAfterOneYear' THEN N'BalanceSheet.NonCurrentLiabilities'
                 ELSE N'BalanceSheet.NonCurrentAssets'
             END AS BalanceClassCode,
             account.AccountCode
@@ -46,7 +46,8 @@ BEGIN
          AND account.AccountTypeCode = 2
          AND account.AccountClosed = 0
         WHERE mapping.TaxSourceCode = @TaxSourceCode
-          AND mapping.MappingRoot IN (N'CA-ASSET', N'CA-DEPREC', N'CA-LIAB')
+          AND mapping.TagCode IN
+              (N'BalanceSheet.FixedAssets', N'BalanceSheet.CreditorsDueAfterOneYear')
     )
     SELECT
         @NonCurrentAssets = COALESCE(SUM(CONVERT(DECIMAL(18, 5),
