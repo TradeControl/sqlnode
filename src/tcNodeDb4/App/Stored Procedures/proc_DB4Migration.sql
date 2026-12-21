@@ -61,6 +61,13 @@ BEGIN
             (N'App', N'tbInstall', 'SKIP', N'DB4 installation history belongs to the destination database.'),
 			(N'App', N'tbRounding', 'SKIP', N'DB4 rounding modes are application-owned enum data.'),
             (N'App', N'tbTemplate', 'SKIP', N'DB4 template definitions supersede the legacy template catalogue.'),
+			(N'dbo', N'AspNetRoleClaims', 'DISCARD', N'Legacy ASP.NET Identity state is not a transferable tenant credential.'),
+			(N'dbo', N'AspNetRoles', 'DISCARD', N'Legacy ASP.NET Identity state is not a transferable tenant credential.'),
+			(N'dbo', N'AspNetUserClaims', 'DISCARD', N'Legacy ASP.NET Identity state is not a transferable tenant credential.'),
+			(N'dbo', N'AspNetUserLogins', 'DISCARD', N'Legacy ASP.NET Identity state is not a transferable tenant credential.'),
+			(N'dbo', N'AspNetUserRoles', 'DISCARD', N'Legacy ASP.NET Identity state is not a transferable tenant credential.'),
+			(N'dbo', N'AspNetUsers', 'DISCARD', N'Legacy ASP.NET Identity state is not a transferable tenant credential.'),
+			(N'dbo', N'AspNetUserTokens', 'DISCARD', N'Legacy ASP.NET Identity state is not a transferable tenant credential.'),
 			(N'Cash', N'tbAssetType', 'SKIP', N'DB4 asset types are application-owned enum data.'),
 			(N'Cash', N'tbCategoryType', 'SKIP', N'DB4 category types are application-owned enum data.'),
 			(N'Cash', N'tbCoinType', 'SKIP', N'DB4 coin types are application-owned enum data.'),
@@ -840,11 +847,37 @@ BEGIN
         INSERT #Script (SqlStatement)
         VALUES
         (
-            N'    -- DB3 supports corporation tax only. DB4 adds sole-trader
-    -- alternatives whose seed defaults must not remain enabled after import.
+            N'    -- DB3 does not have per-tax-type enablement. Preserve Corporation
+    -- Tax for a company, disable DB4-only sole-trader alternatives, and derive
+    -- VAT enablement from a usable nine-digit legacy registration rather than
+    -- inheriting the DB4 seed default.
+    DECLARE @MigratedVatNumber nvarchar(50);
+
+    SELECT @MigratedVatNumber = REPLACE(REPLACE(UPPER(LTRIM(RTRIM(subject.VatNumber))), N''GB'', N''''), N'' '', N'''')
+    FROM ' + @QuotedSourceDb + N'.App.tbOptions AS options
+    JOIN ' + @QuotedSourceDb + N'.Org.tbOrg AS subject
+      ON subject.AccountCode = options.AccountCode;
+
+    SET @MigratedVatNumber = CASE
+        WHEN LEN(@MigratedVatNumber) = 9
+         AND @MigratedVatNumber NOT LIKE N''%[^0-9]%''
+            THEN @MigratedVatNumber
+        ELSE NULL
+    END;
+
+    UPDATE destination_subject
+    SET VatNumber = @MigratedVatNumber
+    FROM ' + @QuotedDestinationDb + N'.Subject.tbVirtual AS destination_subject
+    JOIN ' + @QuotedDestinationDb + N'.App.tbOptions AS destination_options
+      ON destination_options.SubjectCode = destination_subject.SubjectCode;
+
     UPDATE ' + @QuotedDestinationDb + N'.Cash.tbTaxType
-    SET IsEnabled = CASE TaxTypeCode WHEN 0 THEN 1 ELSE 0 END
-    WHERE TaxTypeCode IN (0, 4, 5);'
+    SET IsEnabled = CASE TaxTypeCode
+        WHEN 0 THEN 1
+        WHEN 1 THEN CASE WHEN @MigratedVatNumber IS NULL THEN 0 ELSE 1 END
+        ELSE 0
+    END
+    WHERE TaxTypeCode IN (0, 1, 4, 5);'
         );
 
         SET @MetadataSql = N'

@@ -123,16 +123,53 @@ AS
 		GROUP BY
 			StartOn,
 			TaxCode
+	), vat_summary_rows AS
+	(
+		SELECT
+			StartOn,
+			TaxCode,
+			vatDueSales,
+			vatDueAcquisitions,
+			totalValueSalesExVAT,
+			totalValuePurchasesExVAT,
+			vatReclaimedCurrPeriod,
+			totalValueGoodsSuppliedExVAT,
+			totalValueGoodsReceivedExVAT
+		FROM vat_tran
+
+		UNION ALL
+
+		-- A reviewed adjustment must remain effective even when the period has no
+		-- VAT-coded invoice rows.  Without this row the adjustment is stored but
+		-- silently omitted from the VAT statement and balance sheet.
+		SELECT
+			p.StartOn,
+			CAST(N'ADJ' AS nvarchar(10)) AS TaxCode,
+			CAST(0 AS decimal(18,5)) AS vatDueSales,
+			CAST(0 AS decimal(18,5)) AS vatDueAcquisitions,
+			CAST(0 AS decimal(18,5)) AS totalValueSalesExVAT,
+			CAST(0 AS decimal(18,5)) AS totalValuePurchasesExVAT,
+			CAST(0 AS decimal(18,5)) AS vatReclaimedCurrPeriod,
+			CAST(0 AS decimal(18,5)) AS totalValueGoodsSuppliedExVAT,
+			CAST(0 AS decimal(18,5)) AS totalValueGoodsReceivedExVAT
+		FROM App.tbYearPeriod AS p
+		WHERE p.VatAdjustment <> 0
+		  AND NOT EXISTS
+		  (
+			SELECT 1
+			FROM vat_tran AS existing
+			WHERE existing.StartOn = p.StartOn
+		  )
 	), vat_ranked AS
 	(
 		SELECT
-			vat_tran.*,
+			vat_summary_rows.*,
 			AdjustmentRow = ROW_NUMBER() OVER
 			(
 				PARTITION BY StartOn
 				ORDER BY TaxCode
 			)
-		FROM vat_tran
+		FROM vat_summary_rows
 	)
 	SELECT 
 		vt.StartOn
