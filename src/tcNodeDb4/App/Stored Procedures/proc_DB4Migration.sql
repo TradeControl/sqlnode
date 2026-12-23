@@ -662,9 +662,86 @@ BEGIN
         INSERT #Script (SqlStatement)
         VALUES
         (
-            N'    -- Dummy accounts are not operational DB4 accounts. Rebuild the
-    -- affected Subjects from their real invoices and payments so migrated
-    -- paid/open allocations replace the discarded DB3 balancing entries.
+            N'    -- Dummy bank accounts are not operational DB4 accounts, but their
+    -- settlement effect must not disappear. Translate each discarded DB3 dummy
+    -- payment into a dated, zero-cash migration adjustment before rebuilding the
+    -- affected Subject. A paid-out dummy payment becomes a debit note and a
+    -- paid-in dummy payment becomes a credit note.
+    INSERT INTO ' + @QuotedDestinationDb + N'.Invoice.tbInvoice
+    (
+        InvoiceNumber, UserId, SubjectCode, InvoiceTypeCode, InvoiceStatusCode,
+        InvoicedOn, ExpectedOn, DueOn, PaymentTerms, Notes,
+        Printed, Spooled, InvoiceValue, TaxValue, PaidValue, PaidTaxValue
+    )
+    SELECT
+        CONCAT
+        (
+            N''D3A'',
+            LEFT(CONVERT(varchar(64), HASHBYTES(''SHA2_256'', payment.PaymentCode), 2), 17)
+        ),
+        payment.UserId,
+        payment.AccountCode,
+        CASE WHEN payment.PaidOutValue > payment.PaidInValue THEN CONVERT(smallint, 3) ELSE CONVERT(smallint, 1) END,
+        CONVERT(smallint, 1),
+        payment.PaidOn, payment.PaidOn, payment.PaidOn,
+        N''DB3 dummy-account migration adjustment'',
+        CONCAT
+        (
+            N''DB3 dummy-account migration adjustment. Source payment: '',
+            payment.PaymentCode,
+            CASE
+                WHEN NULLIF(payment.PaymentReference, N'''') IS NULL THEN N''''
+                ELSE CONCAT(N''. Reference: '', payment.PaymentReference)
+            END
+        ),
+        CONVERT(bit, 0), CONVERT(bit, 0),
+        ABS(payment.PaidInValue - payment.PaidOutValue), 0, 0, 0
+    FROM ' + @QuotedSourceDb + N'.Cash.tbPayment AS payment
+    JOIN ' + @QuotedSourceDb + N'.Org.tbAccount AS account
+      ON account.CashAccountCode = payment.CashAccountCode
+    WHERE account.AccountTypeCode = 1
+      AND payment.PaidInValue <> payment.PaidOutValue;
+
+    INSERT INTO ' + @QuotedDestinationDb + N'.Invoice.tbItem
+    (
+        InvoiceNumber, CashCode, TaxCode, ItemReference,
+        TotalValue, InvoiceValue, TaxValue
+    )
+    SELECT
+        CONCAT
+        (
+            N''D3A'',
+            LEFT(CONVERT(varchar(64), HASHBYTES(''SHA2_256'', payment.PaymentCode), 2), 17)
+        ),
+        payment.CashCode,
+        payment.TaxCode,
+        CONCAT(N''DB3 source payment '', payment.PaymentCode),
+        ABS(payment.PaidInValue - payment.PaidOutValue),
+        ABS(payment.PaidInValue - payment.PaidOutValue),
+        0
+    FROM ' + @QuotedSourceDb + N'.Cash.tbPayment AS payment
+    JOIN ' + @QuotedSourceDb + N'.Org.tbAccount AS account
+      ON account.CashAccountCode = payment.CashAccountCode
+    WHERE account.AccountTypeCode = 1
+      AND payment.PaidInValue <> payment.PaidOutValue;
+
+    IF
+    (
+        SELECT COUNT_BIG(*)
+        FROM ' + @QuotedDestinationDb + N'.Invoice.tbInvoice
+        WHERE InvoiceNumber LIKE N''D3A%''
+          AND PaymentTerms = N''DB3 dummy-account migration adjustment''
+    ) <>
+    (
+        SELECT COUNT_BIG(*)
+        FROM ' + @QuotedSourceDb + N'.Cash.tbPayment AS payment
+        JOIN ' + @QuotedSourceDb + N'.Org.tbAccount AS account
+          ON account.CashAccountCode = payment.CashAccountCode
+        WHERE account.AccountTypeCode = 1
+          AND payment.PaidInValue <> payment.PaidOutValue
+    )
+        THROW 51028, ''DB3 dummy-account migration adjustments are incomplete.'', 1;
+
     DECLARE @DummySubjectCode nvarchar(50);
     DECLARE dummy_subjects CURSOR LOCAL FAST_FORWARD FOR
         SELECT DISTINCT payment.AccountCode
